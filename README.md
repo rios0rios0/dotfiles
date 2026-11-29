@@ -324,10 +324,10 @@ See **[.docs/dependency-lifecycle.md](.docs/dependency-lifecycle.md)** for the f
 
 4. **Termux sessions killed with `[Process completed (signal 9)]` (Android 12+)**: Android's **Phantom Process Killer** enforces a system-wide limit of ~32 forked child processes. Heavy CLI tools like Claude Code spawn many Node.js children, quickly exceeding this limit — regardless of available RAM.
 
-   **Fix (Android 14+, no root required):**
+   **Fix (no root required):** run `adb shell settings put global settings_enable_monitor_phantom_procs false` once. It outlives turning Developer Options off, and Termux can be its own ADB host over Wireless debugging (see "Android Performance (Termux)" in `AGENTS.md`). Without ADB (Android 14+):
    1. Enable Developer Options: `Settings > About Phone > tap "Build Number" 7 times`
    2. Go to `Settings > System > Developer Options`
-   3. Enable **"Disable child process restrictions"**
+   3. Enable **"Disable child process restrictions"**, and keep Developer Options on: turning them off resets it
 
    **Supplementary tips:**
    - Run `termux-wake-lock` to prevent Android from deep-sleeping Termux

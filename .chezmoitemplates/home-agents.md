@@ -39,10 +39,13 @@ changes, so edit it there. Inside a project, the project's own instructions come
   (`bash script.sh`, `node script.js`).
 - Programs linked against glibc do not start, because Termux's C library is bionic: prefer a Termux
   package, npm or a Go build over a downloaded Linux release.
-- Android kills an app's processes past a budget of about 32 (`[Process completed (signal 9)]`):
-  keep fan-outs small, and stop the background processes you start.
-- Never leave a Go module cache (`pkg/mod`) under `$TMPDIR`: its read-only files crash Termux when
-  it exits. To delete one, `chmod -R u+w` it first.
+- Android's phantom process killer SIGKILLs app processes past 32 across all apps, oldest first,
+  so a session's login shell goes first (`[Process completed (signal 9)]`). It is off where
+  `adb shell settings get global settings_enable_monitor_phantom_procs` prints `false`; until you
+  know it is, keep fan-outs small. Either way, stop the background processes you start.
+- Never leave read-only files under `$TMPDIR`, such as a Go module cache (`pkg/mod`) or modules
+  copied out of one: Termux deletes `$TMPDIR` when it exits, and what it cannot delete hangs it
+  until Android kills it. `chmod -R u+w` such a tree first.
 {{- else if eq $os "windows" -}}
 - Windows 11. Development happens in WSL (the `kali-linux` distribution): projects live under
   `~/Development` inside it, never on a Windows drive.

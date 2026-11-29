@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'documented the sturdier fix for Android''s phantom process killer: the home guide, `AGENTS.md` and the README now give `adb shell settings put global settings_enable_monitor_phantom_procs false`, which outlives turning Developer Options off where the "Disable child process restrictions" toggle does not, with how Termux pairs its own `adb`, the log lines that confirm a phantom kill and that the oldest processes (the session''s shell) go first; agents on Termux now keep fan-outs small only until the killer is known to be off'
+time: '2026-11-29T19:54:59.103999139Z'
