@@ -499,8 +499,15 @@ wslconfig_keeps_a_utf8_bom() {
 
 wslconfig_leaves_utf16_alone() {
     # given the file as Windows PowerShell 5.1's `>` writes it: UTF-16 LE, BOM first, and a value
-    # that differs
-    printf '[experimental]\r\nautoMemoryReclaim=dropcache\r\n' | iconv -f UTF-8 -t UTF-16 > "$SANDBOX/wslconfig.utf16"
+    # that differs. Written byte by byte, each ASCII character and then a NUL, since iconv is not on
+    # every machine that runs the suite (Termux does not ship it).
+    local text=$'[experimental]\r\nautoMemoryReclaim=dropcache\r\n' i
+    {
+        printf '\xff\xfe'
+        for ((i = 0; i < ${#text}; i++)); do
+            printf '%s\0' "${text:i:1}"
+        done
+    } > "$SANDBOX/wslconfig.utf16"
 
     # when
     CASE_CONTENT_FILE="$SANDBOX/wslconfig.utf16" apply_modify_template modify_dot_wslconfig .wslconfig "" \

@@ -34,6 +34,16 @@ if [[ "$FUNCTIONS" != *"install_nvm() {"* || "$FUNCTIONS" != *"carry_npm_globals
     fail "install_nvm, carry_npm_globals or lts_switch_failed was not found in the install library"
     exit 1
 fi
+# install_nvm takes Termux's own Node.js wherever Termux's prefix exists, so on the phone every case
+# here would test that branch instead. The check is pointed at a directory that never exists, and a
+# check written another way fails here rather than letting the machine running the suite decide.
+TERMUX_CHECK='[[ -d /data/data/com.termux/files/usr ]]'
+NOT_TERMUX="[[ -d \"$TMP/no-termux\" ]]"
+if [[ "$FUNCTIONS" != *"$TERMUX_CHECK"* ]]; then
+    fail "install_nvm no longer checks for Termux's prefix as $TERMUX_CHECK; update this test"
+    exit 1
+fi
+FUNCTIONS="${FUNCTIONS//"$TERMUX_CHECK"/"$NOT_TERMUX"}"
 # shellcheck source=/dev/null
 source <(printf '%s\n' "$FUNCTIONS")
 
