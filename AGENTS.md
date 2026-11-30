@@ -728,9 +728,9 @@ The generic `termux-etc-seccomp` wrapper is the only exception — it exists as 
 
 ## Android Performance (Termux)
 
-Android 12+ includes a **Phantom Process Killer** that enforces a system-wide limit of ~32 forked child processes. Claude Code spawns many Node.js children, so running 3+ sessions causes `[Process completed (signal 9)]` — this is SIGKILL from the phantom killer, not OOM.
+Android 12+ includes a **Phantom Process Killer** that enforces a system-wide limit of ~32 forked child processes. Claude Code spawns many Node.js children, so running 3+ sessions causes `[Process completed (signal 9)]` — this is SIGKILL from the phantom killer, not OOM. It trims the oldest processes first, so its first victims are the session's login shell, `ssh-agent` and the `op` daemon, not the process that crossed the limit.
 
-**Fix (Android 14+, no root required):** Enable `Settings > System > Developer Options > "Disable child process restrictions"`.
+**Fix (no root required):** `adb shell settings put global settings_enable_monitor_phantom_procs false`. Developer Options' `"Disable child process restrictions"` (Android 14+) turns off the same flag, but only through the `persist.sys.fflag.override.settings_enable_monitor_phantom_procs` property, which Settings resets to `true` when Developer Options is turned off; the `Settings.Global` value takes precedence over that property and outlives it. Termux can be its own ADB host: `pkg install android-tools`, turn on Wireless debugging (it needs a Wi-Fi network, not mobile data), then `adb pair 127.0.0.1:<port> <code>` with the port and code from "Pair device with pairing code", and `adb connect 127.0.0.1:<port>` with the port on the Wireless debugging screen. Termux's `adb` has no mDNS, so both ports come from those screens. Check the result with `adb shell settings get global settings_enable_monitor_phantom_procs`: from Termux itself `settings get` is refused on Android 16 (it needs `MANAGE_USERS`), and the property alone can read `true` while the killer is off.
 
 **Supplementary:** Run `termux-wake-lock` to prevent deep sleep. Use `tmux` instead of multiple Termux tabs to consolidate process trees.
 
@@ -760,26 +760,27 @@ So `.chezmoiscripts/run_after_android-007-build-claude-exec-shim.sh` compiles a 
 
 Both guards in the `.zshenv` block matter: a shell nested under a tool call inherits the repointed value and must not park the shim as its own target, and a missing shim (an apply that has not built it yet) must leave `$CLAUDE_CODE_EXECPATH` alone. `clang` is why this is a `run_after_` script rather than a `run_once_before_` wrapper — it is installed by `run_once_before_android-002`, so the build cannot happen before it.
 
-**Diagnosing a phantom kill:** count forked children with `ps -A -o pid,ppid,cmd | grep com.termux | wc -l`. At ~30 you are saturated regardless of free RAM — check `free -m` to rule out real memory pressure, then look for orphans (`ppid == 1`) that should have been reaped.
+**Diagnosing a phantom kill:** from Termux, `ps -A -o pid,ppid,etime,args` lists only Termux's own processes, and every one of them is a phantom (the app process itself is hidden from its children), so its line count is the budget in use. An idle tab running Claude Code holds about 10: the login zsh, powerlevel10k's gitstatus wrapper, `gitstatusd` and two prompt workers per tab, plus `ssh-agent`, the `op` daemon, and the Claude wrapper and binary. At ~30 you are saturated regardless of free RAM — check `free -m` to rule out real memory pressure, then look for orphans (`ppid == 1`) that should have been reaped. The kill itself is in the system log: `adb logcat -d -b events | grep 'Trimming phantom'` (`am_kill`) or `adb logcat -d -b system | grep 'Killing PhantomProcessRecord'`, and `adb shell dumpsys activity processes | grep PhantomProcessRecord` lists every app's phantoms, which share the one budget.
 
 **Manual Android settings:** Exclude Termux from battery optimization (`Unrestricted`), set animation scales to `0.5x`, enable RAM Plus if available.
 
 ### Never Let a Go Module Cache Land in `$TMPDIR`
 
-Termux clears `$TMPDIR` from `TermuxService.onDestroy()`. That routine collects one stack trace per entry it fails to delete and then stringifies the whole batch, so a directory full of undeletable files turns app shutdown into an `OutOfMemoryError` — the heap growth limit is 256 MB and ~16k failures produced a 98 MB string.
+Termux clears `$TMPDIR` from `TermuxService.onDestroy()`. That routine collects one stack trace per entry it fails to delete and then stringifies the whole batch, so a directory full of undeletable files turns app shutdown into an `OutOfMemoryError` — the heap growth limit is 256 MB and ~16k failures produced a 98 MB string. It runs on the UI thread, too, so far fewer failures still stall it past the 5-second input timeout: 1,684 undeletable directories made every exit an ANR (`Input dispatching timed out`, with `TermuxService.onDestroy → clearTermuxTMPDIR → Logger.logErrorExtended` waiting on the GC in each trace), and Android killed the app each time. `adb shell dumpsys activity exit-info com.termux` lists those kills, and `adb shell dumpsys dropbox --print data_app_anr` holds their traces.
 
 Go module caches are exactly that kind of directory: entries are written as `0400` files inside `0500` directories, and unlinking a child needs its *parent* writable, so `rm -rf` fails with `EACCES` on every one. Anything cleaning `$TMPDIR` hits the same wall.
 
 They get there because Go derives `GOMODCACHE` from `GOPATH`, and the pipelines Go scripts set `GOPATH="$(pwd)/.go"` when it is unset. Run `make test` with a cwd under `$TMPDIR` — Claude Code scratchpads live at `$TMPDIR/claude-<pid>/...` — and the cache is created there.
 
-| Half | Mechanism |
+| Part | Mechanism |
 |------|-----------|
 | Prevention | `dot_zshenv.tmpl` exports `GOMODCACHE="$HOME/go/pkg/mod"`, so no `GOPATH` a script picks can move the cache |
+| Writable entries | On Android, `dot_zshenv.tmpl` also exports `GOFLAGS=-modcacherw`, so the entries Go writes to the cache stay deletable, and so does any copy of them (`cp -r` keeps the modes) |
 | Cleanup | `.chezmoiscripts/run_after_android-005-prune-tmp-modcache.sh` chmods and removes any `*/pkg/mod` still found under `$TMPDIR` |
 
-Both are needed: the pin cannot retroactively remove caches left by older revisions, nor reach a tool that exports its own `GOMODCACHE`. When deleting one by hand, always `chmod -R u+w` first.
+All three are needed: the pin cannot retroactively remove caches left by older revisions, nor reach a tool that exports its own `GOMODCACHE`, and neither the pin nor the sweep sees module sources copied into a scratchpad (`scratchpad/deps/<module>@<version>`), which is how the 1,684 directories above got there. The flag covers only the entries Go writes after it is set: run `chmod -R u+w "$GOMODCACHE"` once for the older ones. When deleting one by hand, always `chmod -R u+w` first.
 
-**Diagnosing it:** `find "$TMPDIR" ! -writable | wc -l`. Anything in the thousands will crash Termux on exit. A telltale sign in the crash report is an *identical* allocation size across separate crashes — the file set is unchanged, so the string is deterministic.
+**Diagnosing it:** `find "$TMPDIR" ! -writable | wc -l`. Anything in the thousands will crash Termux on exit, and far fewer can hang it into an ANR. A telltale sign in the crash report is an *identical* allocation size across separate crashes — the file set is unchanged, so the string is deterministic.
 
 ## Clipboard Images on Termux (Ctrl+V)
 

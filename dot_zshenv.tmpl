@@ -297,6 +297,18 @@ fi
 # why GOMODCACHE was split out of GOPATH in Go 1.15). Pkgset isolation still
 # applies to bin/, which is what it is actually for.
 export GOMODCACHE="$HOME/go/pkg/mod"
+{{- if eq .chezmoi.os "android" }}
+
+# On the phone, keep the cache's entries writable too. The pin keeps the cache
+# out of $TMPDIR, but not copies of it: `cp -r` keeps the 0400/0500 modes, so
+# module sources copied from the cache into a Claude Code scratchpad are just as
+# undeletable, and run_after_android-005 sweeps only `*/pkg/mod` trees. 1,684
+# such directories (`scratchpad/deps/<module>@<version>`) survived every Termux
+# exit for months, and each exit was an ANR, because clearTermuxTMPDIR() runs on
+# Termux's UI thread. The flag covers the entries Go writes from now on (chmod
+# the older ones once); `go mod verify` still catches an edited module.
+[[ " ${GOFLAGS:-} " == *" -modcacherw "* ]] || export GOFLAGS="${GOFLAGS:+$GOFLAGS }-modcacherw"
+{{- end }}
 
 # Pyenv - Python version manager
 pyenvRoot="$HOME/.pyenv"

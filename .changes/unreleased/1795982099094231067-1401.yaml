@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'kept Termux from hanging on exit over Go module sources copied out of the cache: on Android `dot_zshenv.tmpl` now exports `GOFLAGS=-modcacherw`, so the entries Go writes to the module cache, and any copy of them, stay deletable when Termux clears `$TMPDIR` on its UI thread; 1,684 read-only module directories left in a Claude Code scratchpad, which neither the `GOMODCACHE` pin nor the `*/pkg/mod` sweep reaches, had made every exit an ANR'
+time: '2026-11-29T19:54:59.094140129Z'
