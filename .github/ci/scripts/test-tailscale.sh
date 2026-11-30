@@ -14,6 +14,8 @@ set -euo pipefail
 # that only bare metal's zsh runs the quiet pass.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+# shellcheck source=.github/ci/scripts/lib-system-path.sh
+source "$REPO_ROOT/.github/ci/scripts/lib-system-path.sh"
 CI_DIR="$REPO_ROOT/.github/ci"
 EXIT_CODE=0
 
@@ -195,7 +197,7 @@ reset() {
 helper() {
     local gpu="$1"
     shift
-    PATH="$STUBS:/usr/bin:/bin" USER=tester "$TMP/tailscale-up-metal-$gpu" "$@" 2>&1
+    PATH="$STUBS:$SYSTEM_PATH" USER=tester "$TMP/tailscale-up-metal-$gpu" "$@" 2>&1
 }
 
 # wsl <gpu|nogpu>[-noshare] [args]: the WSL render, with Windows' client behind the tailscale on PATH

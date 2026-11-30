@@ -7,6 +7,8 @@ set -euo pipefail
 # once systemd starts.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+# shellcheck source=.github/ci/scripts/lib-system-path.sh
+source "$REPO_ROOT/.github/ci/scripts/lib-system-path.sh"
 CI_DIR="$REPO_ROOT/.github/ci"
 EXIT_CODE=0
 
@@ -119,7 +121,7 @@ reset() {
 
 # run_script: stderr and stdout together
 run_script() {
-    PATH="$STUBS:/usr/bin:/bin" bash "$TMP/enable.sh" 2>&1
+    PATH="$STUBS:$SYSTEM_PATH" bash "$TMP/enable.sh" 2>&1
 }
 
 # conf_is <expected content, printf %b>

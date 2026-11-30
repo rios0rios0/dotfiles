@@ -22,6 +22,17 @@ Both runners keep going after a failure and fail at the end if anything did. Wit
 PowerShell linter and the `.ps1` tests are skipped on a workstation and fail on CI, where a skip
 would pass a job that checked nothing. A new test is a new script; nothing else lists the tests.
 
+The suite passes on the phone too, where `/usr` does not exist, `/bin` is Android's toybox (no
+bash, git, jq or zsh), and `#!/bin/bash` works only through Termux's termux-exec preload. Keep it
+that way:
+
+| When a test... | Do this |
+|---|---|
+| Runs a script with nothing of the developer's on `PATH` | Put `$SYSTEM_PATH` behind the stubs, not `/usr/bin:/bin`. `.github/ci/scripts/lib-system-path.sh` sets it: the running bash's directory, then `/usr/bin:/bin` |
+| Runs a stub under `env -i` | Write the stub's shebang from `$BASH`, the running bash's full path. `env -i` drops the preload |
+| Needs a sample file | Write the file in the test. Android has no `/etc/hostname`, and Termux has no `iconv` |
+| Runs code that checks the host | Stub the check (`uname -m`) or point it at a test path (Termux's prefix), so the machine running the suite decides nothing |
+
 | Test (`make test ONLY=<name>`) | What it covers |
 |---|---|
 | `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other |

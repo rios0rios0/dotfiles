@@ -28,6 +28,8 @@ set -euo pipefail
 # Linux wiring and the PATH block rendered on each platform.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+# shellcheck source=.github/ci/scripts/lib-system-path.sh
+source "$REPO_ROOT/.github/ci/scripts/lib-system-path.sh"
 CI_DIR="$REPO_ROOT/.github/ci"
 SCRIPT="$REPO_ROOT/.chezmoiscripts/run_after_linux-006-build-ocode.sh"
 LIB="$REPO_ROOT/.chezmoitemplates/lib-install-deps.sh"
@@ -511,8 +513,9 @@ pass "missing binary is reinstalled"
 mkdir -p "$HOME/.bun/bin"
 cp "$BUN_STUB/bun" "$HOME/.bun/bin/bun"
 rm -f "$HOME/.local/bin/ocode"
-(cd "$TMP" && PATH="$RELEASE_STUB:$STUB:/usr/bin:/bin" bash "$SCRIPT") >"$TMP/out" 2>&1
-echo $? >"$TMP/rc"
+status=0
+(cd "$TMP" && PATH="$RELEASE_STUB:$STUB:$SYSTEM_PATH" bash "$SCRIPT") >"$TMP/out" 2>&1 || status=$?
+echo "$status" >"$TMP/rc"
 [[ "$(rc)" -eq 0 ]] || fail "the ~/.bun/bin fallback must build"
 [[ "$(calls)" -eq 4 ]] || fail "the ~/.bun/bin fallback must invoke bun"
 [[ -x "$HOME/.local/bin/ocode" ]] || fail "the ~/.bun/bin fallback must install the binary"
@@ -522,8 +525,9 @@ pass "bun at ~/.bun/bin is used when PATH has none"
 # 11) No bun anywhere: skip, and the message names both places that were looked at. The
 #    restricted PATH keeps any real bun out of the picture.
 rm -rf "$HOME/.bun"
-(cd "$TMP" && PATH="$STUB" /bin/bash "$SCRIPT") >"$TMP/out" 2>&1
-echo $? >"$TMP/rc"
+status=0
+(cd "$TMP" && PATH="$STUB" "$BASH" "$SCRIPT") >"$TMP/out" 2>&1 || status=$?
+echo "$status" >"$TMP/rc"
 [[ "$(rc)" -eq 0 ]] || fail "a machine without bun must skip"
 grep -q "bun is not installed" "$TMP/out" || fail "a machine without bun must say why"
 pass "a machine without bun skips"

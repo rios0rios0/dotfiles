@@ -15,6 +15,8 @@ set -euo pipefail
 # Cases run under zsh, the shell that sources this file in production.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+# shellcheck source=.github/ci/scripts/lib-system-path.sh
+source "$REPO_ROOT/.github/ci/scripts/lib-system-path.sh"
 ZSHENV_TMPL="$REPO_ROOT/dot_zshenv.tmpl"
 EXIT_CODE=0
 LTS_ALIAS='lts/krypton'
@@ -26,6 +28,7 @@ if ! command -v zsh >/dev/null 2>&1; then
     echo "[test-nvm-resolution] FAIL: zsh not installed" >&2
     exit 1
 fi
+ZSH_BIN="$(command -v zsh)"
 
 SANDBOX=$(mktemp -d)
 trap 'rm -rf "$SANDBOX"' EXIT
@@ -72,7 +75,7 @@ set_alias() {
 # prints the Node bin directory it prepended, or nothing when it left PATH alone.
 resolve() {
     local home="$1"
-    HOME="$home" PATH=/usr/bin:/bin zsh -fc "
+    HOME="$home" PATH="$SYSTEM_PATH" "$ZSH_BIN" -fc "
         source '$SANDBOX/nvm.zsh'
         case \"\${PATH%%:*}\" in
             '$home'/*) print -r -- \"\${PATH%%:*}\" ;;

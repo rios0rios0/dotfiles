@@ -138,8 +138,10 @@ else
     fi
 fi
 
-# A planted archive with an absolute path is refused too.
-tar -P -cf - /etc/hostname 2>/dev/null | age -e -i "$KEY" -o "$TMP/planted-abs.tar.age"
+# A planted archive with an absolute path is refused too. The member is a file of the test's own,
+# since no system file is on every machine (Android has no /etc/hostname).
+printf 'stolen\n' > "$TMP/absolute-member"
+tar -P -cf - "$TMP/absolute-member" 2>/dev/null | age -e -i "$KEY" -o "$TMP/planted-abs.tar.age"
 if SECRETS_RESTORE_ROOT="$TMP/dest3" "$RESTORE" --yes "$TMP/planted-abs.tar.age" >/dev/null 2>"$TMP/plant2.log"; then
     fail "a planted archive with an absolute path was restored"
 else

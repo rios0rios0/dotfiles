@@ -20,13 +20,20 @@ echo "[test-claude-lsp] testing the language servers and their plugins..." >&2
 pass() { echo "[test-claude-lsp] PASS: $1" >&2; }
 fail() { echo "[test-claude-lsp] FAIL: $1" >&2; EXIT_CODE=1; }
 
+# stub <path>: an executable at <path> that runs stdin, behind a shebang naming the bash running
+# this test. The cases run under `env -i`, and `#!/bin/bash` works only where /bin/bash exists:
+# Termux reaches its bash there only through the termux-exec preload, which `env -i` drops.
+stub() {
+    { printf '#!%s\n' "$BASH"; cat; } > "$1"
+    chmod +x "$1"
+}
+
 # Writes the stubs into $1. Each records its call in $CALLS; npm fails when its arguments contain
 # $FAIL_NPM, and claude records the CLAUDE_CONFIG_DIR it was started with.
 write_stubs() {
     local dir="$1"
     mkdir -p "$dir"
-    cat > "$dir/go" <<'EOF'
-#!/bin/bash
+    stub "$dir/go" <<'EOF'
 echo "go $* GOBIN=${GOBIN:-}" >> "$CALLS"
 if [[ -n "${FAIL_GO:-}" ]]; then
     exit 1
@@ -37,8 +44,7 @@ if [[ "${SKIP_GOPLS_BINARY:-}" != 1 ]]; then
     chmod +x "$GOBIN/gopls"
 fi
 EOF
-    cat > "$dir/npm" <<'EOF'
-#!/bin/bash
+    stub "$dir/npm" <<'EOF'
 echo "${NPM_LOG_PREFIX:-npm} $*" >> "$CALLS"
 if [[ -n "${FAIL_NPM:-}" && "$*" == *"$FAIL_NPM"* ]]; then
     exit 1
@@ -64,11 +70,9 @@ if [[ "$*" == *pyright@* ]]; then
     chmod +x "$bin/pyright-langserver"
 fi
 EOF
-    cat > "$dir/claude" <<'EOF'
-#!/bin/bash
+    stub "$dir/claude" <<'EOF'
 echo "claude $* CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR:-}" >> "$CALLS"
 EOF
-    chmod +x "$dir/go" "$dir/npm" "$dir/claude"
 }
 
 # The only programs on PATH besides the stubs: a runner's own go or npm in /usr/bin would
@@ -217,11 +221,9 @@ mkdir -p "$TMP/foreign-npm" "$TMP/nvm-selected/home/.nvm/versions/node/v24.21.0/
 write_stubs "$TMP/nvm-selected/home/.nvm/versions/node/v24.21.0/bin"
 rm "$TMP/nvm-selected/home/.nvm/versions/node/v24.21.0/bin/go" \
     "$TMP/nvm-selected/home/.nvm/versions/node/v24.21.0/bin/claude"
-cat > "$TMP/foreign-npm/npm" <<'EOF'
-#!/bin/bash
+stub "$TMP/foreign-npm/npm" <<'EOF'
 echo "foreign npm $*" >> "$CALLS"
 EOF
-chmod +x "$TMP/foreign-npm/npm"
 cat > "$TMP/nvm-selected/home/.nvm/nvm.sh" <<'EOF'
 : "$NVM_UNSET_PROBE"
 nvm() {
@@ -338,8 +340,7 @@ mkdir -p "$TMP/bare-stubs" "$TMP/firstrun/home/.gvm/gos/go1.9.7/bin" "$TMP/first
     "$TMP/firstrun/home/.nvm/versions/node/v24.21.0/bin"
 write_stubs "$TMP/bare-stubs"
 mv "$TMP/bare-stubs/go" "$TMP/firstrun/home/.gvm/gos/go1.27.2/bin/go"
-printf '#!/bin/bash\necho "stale go" >> "$CALLS"\n' > "$TMP/firstrun/home/.gvm/gos/go1.9.7/bin/go"
-chmod +x "$TMP/firstrun/home/.gvm/gos/go1.9.7/bin/go"
+stub "$TMP/firstrun/home/.gvm/gos/go1.9.7/bin/go" <<<'echo "stale go" >> "$CALLS"'
 mv "$TMP/bare-stubs/npm" "$TMP/firstrun/home/.nvm/versions/node/v24.21.0/bin/npm"
 cat > "$TMP/firstrun/home/.nvm/nvm.sh" <<'EOF'
 # Like the real nvm.sh, this reads a variable nobody set, which `set -u` would abort on.

@@ -14,6 +14,8 @@ set -euo pipefail
 # ever pushes.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+# shellcheck source=.github/ci/scripts/lib-system-path.sh
+source "$REPO_ROOT/.github/ci/scripts/lib-system-path.sh"
 EXIT_CODE=0
 # What every forced pull logs: the sync keeps aifiles' side whenever both sides changed.
 PULLED='pull --force --prefer remote$'
@@ -210,7 +212,7 @@ reset() {
 # directories only, so the real aisync in ~/.local/bin can never answer.
 run() {
     local script="$1" rc=0
-    HOME="$TMP/home" PATH="$TMP/bin:/usr/bin:/bin" TMPDIR="$TMP/tmp" bash "$script" >"$TMP/out" 2>&1 || rc=$?
+    HOME="$TMP/home" PATH="$TMP/bin:$SYSTEM_PATH" TMPDIR="$TMP/tmp" bash "$script" >"$TMP/out" 2>&1 || rc=$?
     echo "$rc"
 }
 pulls() { grep -c '^--use-system-git --repo .* pull' "$AISYNC_LOG" || true; }

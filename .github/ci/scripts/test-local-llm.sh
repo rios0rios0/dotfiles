@@ -5,6 +5,8 @@ set -euo pipefail
 # window they name, and the installer's render gate plus a stubbed end-to-end run of it.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
+# shellcheck source=.github/ci/scripts/lib-system-path.sh
+source "$REPO_ROOT/.github/ci/scripts/lib-system-path.sh"
 CI_DIR="$REPO_ROOT/.github/ci"
 EXIT_CODE=0
 # Whether the device settings, as JSON, switch the local model on.
@@ -226,6 +228,13 @@ case "$url" in
     *) exit 22 ;;
 esac
 STUB
+# The pinned release is x86_64's, and the installer stops on any other machine: the one running
+# the suite, an aarch64 phone among them, must not decide that.
+cat > "$TMP/runbin/uname" <<'STUB'
+#!/bin/bash
+[[ "$*" == -m ]] || exit 64
+echo x86_64
+STUB
 chmod +x "$TMP/runbin/"*
 
 run_installer() {
@@ -233,7 +242,7 @@ run_installer() {
     : > "$TMP/curl.args"
     : > "$TMP/ollama.args"
     : > "$TMP/journalctl.args"
-    (cd "$TMP" && HOME="$RUNHOME" PATH="$TMP/runbin:/usr/bin:/bin" bash "$TMP/installer.sh") > "$TMP/installer.out" 2>&1 || rc=$?
+    (cd "$TMP" && HOME="$RUNHOME" PATH="$TMP/runbin:$SYSTEM_PATH" bash "$TMP/installer.sh") > "$TMP/installer.out" 2>&1 || rc=$?
     echo "$rc" > "$TMP/installer.rc"
 }
 
