@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the `[oh-my-zsh] The laravel5 plugin is deprecated. Use laravel instead.` warning that every new zsh printed once Oh My Zsh folded its versioned Laravel plugins into `laravel` (ohmyzsh/ohmyzsh#14282): `dot_zshrc.tmpl` now loads `laravel` instead of `laravel5`; the only loss is the four legacy aliases `laravel5` kept: `artisan` and `pacac` replace `la5` and `la5cache`, and `la5routes` and `la5vendor` have no successor, so run `php artisan route:list` and `php artisan vendor:publish`'
+time: '2026-12-01T13:24:16.348711953Z'
