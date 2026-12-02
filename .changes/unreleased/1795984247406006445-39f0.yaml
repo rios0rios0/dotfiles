@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed `grep` and `find` exiting 127 inside Claude Code''s tool calls on Termux: behind a server-side flag, 2.1.332''s shell snapshot runs `process.execPath`, the musl binary itself, instead of `$CLAUDE_CODE_EXECPATH`, so the `claude-exec-shim` repoint no longer reached them; the new `run_after_android-012-patch-musl-loader.sh` makes the musl loader ignore `LD_PRELOAD` by turning its one `LD_PRELOAD` string into `LD_PRELOA=`, which holds however the binary is started and lets the programs it runs keep termux-exec'
-time: '2026-11-29T20:30:47.405901862Z'
