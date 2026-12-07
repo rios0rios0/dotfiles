@@ -129,7 +129,7 @@ Platform-specific scripts in `.chezmoiscripts/` are prefixed: `linux-*`, `window
 |------------|------------------------------|-------------------------|----------------------------------|
 | Shell      | Zsh + Oh My Zsh + p10k       | PowerShell + Oh My Posh | Zsh + Oh My Zsh + p10k           |
 | Scripts    | `.sh`                        | `.ps1`                  | `.sh`                            |
-| Docker     | Native                       | N/A                     | `termux-etc-seccomp` wrapper     |
+| Docker     | Native                       | Docker Desktop          | `termux-etc-seccomp` wrapper     |
 | MCP config | `modify_dot_claude.json` (Context7 over HTTP, Chrome DevTools through npx) | N/A (no Claude Code) | `modify_dot_claude.json` and `dot_config/mcphub/` (Context7 over HTTP) |
 | 1Password  | `.local/bin/op` → `op.exe`, retried (see "1Password CLI Retry") | Native `op` CLI, run by chezmoi itself with `OP_ACCOUNT` | `termux-etc-seccomp` wrapper at `.local/bin/op` |
 
