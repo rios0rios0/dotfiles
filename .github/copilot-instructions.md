@@ -1,7 +1,7 @@
 # Dotfiles Repository - Personal Configuration Management
 Cross-platform dotfiles repository managed with [chezmoi](https://www.chezmoi.io/) for Kali Linux (WSL), Windows 11, and Android (Termux). Uses 1Password CLI for secrets and age encryption for sensitive files.
 
-Always reference these instructions first and fallback to search or bash commands only when you encounter unexpected information that does not match the info here.
+`AGENTS.md` is the fuller guide to this repository. Where this file disagrees with it or with the code, they are current and this file is stale.
 
 ## CI Validation Commands (`make`)
 
@@ -9,7 +9,7 @@ The "build" is `chezmoi apply`; there is no compilation step. Repo *changes* (te
 
 ```bash
 make lint    # shellcheck, Go template syntax, Python (ruff), PowerShell, YAML/JSON
-make test    # template rendering (mock op), .chezmoiignore logic, script order, modify/merge, dependency removal, the Windows installer, $TMPDIR modcache prune, shell credentials, clipboard shim, NVM resolution, zshrc functions, Sentry CLI setup, local model server, OpenCode config, Tailscale, systemd on WSL, status line, Claude Code language servers, OmniRoute backups and image pin, ocode build, home AGENTS.md, terra update, yq install, age key export (Linux and Windows), how chezmoi reaches op (WSL wrapper retry, no account list on Windows)
+make test    # every .github/ci/scripts/test-<name>.sh (bash) and test-<name>.ps1 (pwsh), against a mock op
 make sast    # gitleaks + semgrep secret/code scanning
 ```
 
@@ -482,10 +482,11 @@ Each device has a single **"Device: \<deviceName\>"** Secure Note in the `person
 
 Templates fetch this note (cached by chezmoi) and filter by type prefix. Runtime shell scripts use the `op-loader` to read `cred:` and `ws:` field values directly from the device note — no separate items in the `Private` vault are fetched for these types. Templates read the `ws:` fields too: a workspace named after an `ssh:` entry's `ssh alias` commits and signs as that identity (`.chezmoitemplates/lib-git-identities.tmpl`).
 
-**Device-note pattern with type filtering:**
+**Device-note pattern with type filtering** (every call takes its account from `lib-onepassword.tmpl`, never `"my"`; see "1Password CLI Retry" in `AGENTS.md`):
 ```go
+{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
 {{- $deviceNotes := "" -}}
-{{- range (onepassword (printf "Device: %s" $deviceName) "personal" "my").fields -}}
+{{- range (onepassword (printf "Device: %s" $deviceName) "personal" $op.account).fields -}}
   {{- if and (eq .label "notesPlain") (hasKey . "value") -}}
     {{- $deviceNotes = .value -}}
   {{- end -}}
@@ -496,7 +497,7 @@ Templates fetch this note (cached by chezmoi) and filter by type prefix. Runtime
     {{- $type := index (split ":" $entry) "_0" -}}
     {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
     {{- if eq $type "ssh" -}}
-      {{- $item := onepassword $name "Private" "my" -}}
+      {{- $item := onepassword $name "Private" $op.account -}}
       {{- $f := dict -}}
       {{- range $item.fields -}}
         {{- if hasKey . "value" -}}

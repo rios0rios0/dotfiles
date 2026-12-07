@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'refreshed `AGENTS.md`, `.github/copilot-instructions.md` and the `code-review` skill: Windows''s Docker is Docker Desktop, the Copilot 1Password example takes its account from `lib-onepassword.tmpl`, and the skill names `make test ONLY=<name>` and the `Makefile`''s own `lint`, `test` and `sast` targets'
+time: '2026-12-07T08:31:45.47495913Z'

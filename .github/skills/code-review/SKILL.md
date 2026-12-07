@@ -94,11 +94,11 @@ make lint ONLY=shellcheck / make test ONLY=template-render / make test ONLY=shel
 
 ### Local quality gates
 
-`make lint`, `make test`, and the SAST targets (`make sast`, or the per-tool targets such as
-`make semgrep` / `make gitleaks` where this repository's Makefile defines those instead) are
-the gate. They import the shared targets from
-[rios0rios0/pipelines](https://github.com/rios0rios0/pipelines), which load the correct
-configuration before invoking each tool — so **never invoke the tool binaries directly**
+`make lint`, `make test` and `make sast` are the gate. This repository's own `Makefile`
+defines all three: `lint` and `test` run `.github/ci/scripts/lint.sh` and `test.sh`, and
+`sast` runs `gitleaks` and `semgrep`. It also includes
+[rios0rios0/pipelines](https://github.com/rios0rios0/pipelines)' `makefiles/common.mk` when that
+checkout exists. **Never invoke the tool binaries directly**
 (`golangci-lint`, `pytest`, `eslint`, `semgrep`, `trivy`, `hadolint`, `gitleaks`). A change
 that adds a direct binary invocation to a script or workflow, or that edits a tool
 configuration to make a finding disappear, is itself a finding.
@@ -124,7 +124,7 @@ and YAML blocks inside Markdown.
 
 ## Tests
 
-Tests here are the `make test-*` targets, not a language test suite. Any change to a template, a platform conditional, or a script order needs the matching target run and named in the pull-request description.
+Tests here are the scripts in `.github/ci/scripts`, run with `make test ONLY=<name>` (the script name without `test-`), not a language test suite. Any change to a template, a platform conditional, or a script order needs the matching test run and named in the pull-request description.
 
 ## Documentation and change control
 
