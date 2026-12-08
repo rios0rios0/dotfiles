@@ -52,6 +52,7 @@ that way:
 | `install-nvm` | install_nvm: npm upgraded after the LTS, before the first global install; a new LTS's global packages carried one at a time, what is never carried, a failure retried once and then only warned about, the old version named |
 | `claude-install` | Claude Code's native build: the launcher check, both failures, the verify and the npm tombstone |
 | `aisync-install` | install_aisync: the install when missing, the self-update on every run (as terra's), its failure only warning, none on Android |
+| `autobump-install` | install_autobump: the install when missing, the self-update on every run (as aisync's), its failure only warning, none on Android |
 | `zshrc-functions` | top-size, sentry-ds and rebuild-ocode in dot_zshrc: arguments, sudo, the work store, completion, the resolved build script |
 | `docker-completion` | Docker's zsh completion in dot_zshrc: a zinit completion, never sourced, before Oh My Zsh's compinit with no docker guard, none on Termux; compinit against a dangling `_docker` |
 | `sentry-setup` | the Sentry CLI setup scripts: the version floor sentry-ds needs, the upgrade, failing until it holds |

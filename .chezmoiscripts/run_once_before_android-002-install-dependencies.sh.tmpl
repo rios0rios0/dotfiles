@@ -680,6 +680,7 @@ install_aisync() {
 # resolves names through bionic rather than the /etc/resolv.conf Android does not have.
 install_autobump() {
     install_go_tool_from_source https://github.com/rios0rios0/autobump.git autobump
+    # No `autobump self-update` here, as with terra: it is built from source, which is canonical.
 }
 
 # change the login shell to zsh once Oh My Zsh is in place: the shared installer
