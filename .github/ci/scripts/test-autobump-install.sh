@@ -133,8 +133,8 @@ else
     fail "the Linux installer calls install_autobump"
 fi
 
-# Termux builds autobump from source so it resolves names through bionic; a self-update there would
-# swap that build for a release binary that cannot, so it is never run, as with terra.
+# Termux builds autobump from source so it resolves names through bionic; that build is the
+# canonical one there, so it is never self-updated, as with terra.
 ANDROID_FUNCTION="$(sed -n '/^install_autobump() {$/,/^}$/p' "$ANDROID_INSTALLER")"
 # Comment lines are dropped: the function's own comment says why it never self-updates.
 if [[ -n "$ANDROID_FUNCTION" ]] && ! grep -v '^[[:space:]]*#' <<<"$ANDROID_FUNCTION" | grep -q 'self-update'; then
