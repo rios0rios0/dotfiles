@@ -1013,10 +1013,17 @@ install_aisync() {
 install_autobump() {
     if command -v autobump &>/dev/null; then
         echo "[configure-deps] autobump is already installed, skipping" >&2
-        return
+    else
+        run_remote_installer "autobump" "https://raw.githubusercontent.com/rios0rios0/autobump/main/install.sh" || return
     fi
 
-    run_remote_installer "autobump" "https://raw.githubusercontent.com/rios0rios0/autobump/main/install.sh"
+    # Keep autobump itself up to date, as install_aisync does with aisync: the installer above runs
+    # only when autobump is missing, so without this a machine stays on the release it first got
+    # and misses upstream fixes. `--force` skips the interactive prompt. ~/.local/bin, where
+    # install.sh puts it, is on PATH for this call, since a first install runs before any shell put
+    # it there.
+    PATH="$HOME/.local/bin:$PATH" autobump self-update --force ||
+        echo "[configure-deps] WARN: autobump self-update failed; continuing" >&2
 }
 
 # https://github.com/rios0rios0/ccswitch

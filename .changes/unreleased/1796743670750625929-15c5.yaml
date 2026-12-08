@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed `install_autobump` on Linux and WSL to run `autobump self-update --force` on every run, as `install_aisync` does, so a machine no longer keeps the release it first installed and misses upstream fixes; a failed self-update only warns'
+time: '2026-12-08T15:27:50.750563867Z'
