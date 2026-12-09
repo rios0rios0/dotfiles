@@ -22,6 +22,14 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-09
+
+### Changed
+
+- changed `install_autobump` on Linux and WSL to run `autobump self-update --force` on every run, as `install_aisync` does, so a machine no longer keeps the release it first installed and misses upstream fixes; a failed self-update only warns
+- refreshed `AGENTS.md`, `.github/copilot-instructions.md` and the `code-review` skill: Windows's Docker is Docker Desktop, the Copilot 1Password example takes its account from `lib-onepassword.tmpl`, and the skill names `make test ONLY=<name>` and the `Makefile`'s own `lint`, `test` and `sast` targets
+- updated the shared ignore rules of `rios0rios0/pipelines` in `.gitignore`
+
 ## [2.2.0] - 2026-12-02
 
 ### Added
