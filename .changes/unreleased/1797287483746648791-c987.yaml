@@ -1,3 +1,0 @@
-kind: 'Added'
-body: 'added support for post-quantum age keys (`AGE-SECRET-KEY-PQ-1` identities, `age1pq1` recipients), which `age-keygen` makes by default since age `1.4.0`: the Linux key export, the aisync hook and `secrets-sync` took only classic X25519 keys, so `aifiles-sync`, `export-keys` and `secrets-sync` failed on any machine with age `1.4.0`; every test that makes age keys now runs with both kinds, and CI installs age `1.4.0` from its release instead of the `1.1.1` that Ubuntu 24.04 ships, which makes no post-quantum keys'
-time: '2026-12-14T22:31:23.746547072Z'
