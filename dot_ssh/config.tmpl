@@ -27,29 +27,29 @@ This is because on Android (Termux) only private keys are usable, while other pl
 # mlkem768x25519-sha256 would stop it doing. Azure DevOps offers only classical exchanges, so its
 # hosts keep the defaults.
 {{- range splitList "\n" $deviceNotes -}}
-  {{- $entry := . | trim -}}
-  {{- if ne $entry "" -}}
-    {{- $type := index (split ":" $entry) "_0" -}}
-    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
-    {{- if eq $type "ssh" -}}
-      {{- warnf "[ssh-config] matched \"%s\" for VCS hosts" $name -}}
-      {{- $item := onepassword $name "Private" $op.account -}}
-      {{- $sshName := $item.title | trim -}}
-      {{- $f := dict -}}
-      {{- range $item.fields -}}
-        {{- if hasKey . "value" -}}
-          {{- $_ := set $f .label .value -}}
-        {{- end -}}
+  {{- $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+  {{- if eq $line.type "ssh" -}}
+    {{- warnf "[ssh-config] matched \"%s\" for VCS hosts" $line.title -}}
+    {{- $item := onepassword $line.title "Private" $op.account -}}
+    {{- /* The key files the writers save, named after the title without its `ssh:`
+           (lib-item-file-name.tmpl): `ssh:laptop@mine` and `laptop@mine.ssh` both give
+           `laptop@mine.ssh`. */ -}}
+    {{- $sshFile := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
+    {{- $f := dict -}}
+    {{- range $item.fields -}}
+      {{- if hasKey . "value" -}}
+        {{- $_ := set $f .label .value -}}
       {{- end -}}
-      {{- $sshAlias := index $f "ssh alias" | trim -}}
-      {{- /* Every IdentityFile below is in double quotes: OpenSSH splits an unquoted path at its
-             spaces, which a 1Password title may hold, and then refuses the whole file. */ -}}
-      {{- $identityFile := "" -}}
-      {{- if $isAndroid -}}
-        {{- $identityFile = (print "~/.ssh/" $sshName) -}}
-      {{- else -}}
-        {{- $identityFile = (print "~/.ssh/" $sshName ".pub") -}}
-      {{- end }}
+    {{- end -}}
+    {{- $sshAlias := index $f "ssh alias" | trim -}}
+    {{- /* Every IdentityFile below is in double quotes: OpenSSH splits an unquoted path at its
+           spaces, which a 1Password title may hold, and then refuses the whole file. */ -}}
+    {{- $identityFile := "" -}}
+    {{- if $isAndroid -}}
+      {{- $identityFile = (print "~/.ssh/" $sshFile) -}}
+    {{- else -}}
+      {{- $identityFile = (print "~/.ssh/" $sshFile ".pub") -}}
+    {{- end }}
 
 Host github.com-{{ $sshAlias }}
 {{- if $isWindows }}
@@ -111,35 +111,31 @@ Host bitbucket.org-{{ $sshAlias }}
   IdentitiesOnly yes
   KexAlgorithms {{ $postQuantumOnly }}
 
-    {{- end -}}
   {{- end -}}
 {{- end }}
 
 ###### PEM #######################################################################
 {{- range splitList "\n" $deviceNotes -}}
-  {{- $entry := . | trim -}}
-  {{- if ne $entry "" -}}
-    {{- $type := index (split ":" $entry) "_0" -}}
-    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
-    {{- if eq $type "pem" -}}
-      {{- warnf "[ssh-config] matched \"%s\" for PEM hosts" $name -}}
-      {{- $item := onepassword $name "Private" $op.account -}}
-      {{- $pemName := $item.title | trim -}}
-      {{- $f := dict -}}
-      {{- range $item.fields -}}
-        {{- if hasKey . "value" -}}
-          {{- $_ := set $f .label .value -}}
-        {{- end -}}
+  {{- $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+  {{- if eq $line.type "pem" -}}
+    {{- warnf "[ssh-config] matched \"%s\" for PEM hosts" $line.title -}}
+    {{- $item := onepassword $line.title "Private" $op.account -}}
+    {{- $pemName := $item.title | trim -}}
+    {{- $f := dict -}}
+    {{- range $item.fields -}}
+      {{- if hasKey . "value" -}}
+        {{- $_ := set $f .label .value -}}
       {{- end -}}
-      {{- $alias := index $f "pem host alias" | trim -}}
-      {{- $host := index $f "pem host" | trim -}}
-      {{- $user := index $f "pem user" | trim -}}
-      {{- /* The key file is the one the Windows and Android writers save: the title, with `.pem`
-             added only when the title lacks it (lib-pem-file-name.tmpl). The action before the
-             block leaves its right side untrimmed, as the VCS section's does: a `-}}` there eats
-             the newlines before Host, which then runs on from the PEM header, a comment, or from
-             the host before it, where OpenSSH refuses the whole file. */ -}}
-      {{- $pemIdentityFile := print "~/.ssh/" (includeTemplate "lib-pem-file-name.tmpl" $pemName | trim) }}
+    {{- end -}}
+    {{- $alias := index $f "pem host alias" | trim -}}
+    {{- $host := index $f "pem host" | trim -}}
+    {{- $user := index $f "pem user" | trim -}}
+    {{- /* The key file is the one the Windows and Android writers save: the title without its
+           `pem:`, with `.pem` added only when it lacks it (lib-pem-file-name.tmpl). The action
+           before the block leaves its right side untrimmed, as the VCS section's does: a `-}}`
+           there eats the newlines before Host, which then runs on from the PEM header, a comment,
+           or from the host before it, where OpenSSH refuses the whole file. */ -}}
+    {{- $pemIdentityFile := print "~/.ssh/" (includeTemplate "lib-pem-file-name.tmpl" $pemName | trim) }}
 
 Host {{ $alias }}
   HostName {{ $host }}
@@ -147,6 +143,5 @@ Host {{ $alias }}
   IdentityFile "{{ $pemIdentityFile }}"
   IdentitiesOnly yes
 
-    {{- end -}}
   {{- end -}}
 {{- end }}

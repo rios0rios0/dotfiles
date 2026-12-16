@@ -1,6 +1,6 @@
 {
   "id": "mock-npm-login-id",
-  "title": "Login npm Registry",
+  "title": "npm:Login npm Registry",
   "category": "API_CREDENTIAL",
   "fields": [
     {

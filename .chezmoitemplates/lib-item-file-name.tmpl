@@ -1,0 +1,25 @@
+{{- /*
+  The name of the file a key from 1Password is saved to, from the item's title and the type the
+  note lists it under. A title that starts with its type, `<type>:<name>` ("Item names" in
+  AGENTS.md), gives `<name>.<type>`: `ssh:laptop@mine` the files `laptop@mine.ssh` and
+  `laptop@mine.ssh.pub`, `pem:acme@deploy` `acme@deploy.pem`. That is the name the file had when the
+  item was titled `<name>.<type>`, so renaming an item moves no file. Any other title, an old-shape
+  one among them, is the name as it is.
+
+  No name holds the title's `<type>:`. Windows reads `<file>:<stream>` as an alternate data stream
+  of `<file>`, so a path built from the title `ssh:laptop@mine` would write the key into a hidden
+  stream of a file named `ssh`, and the file the SSH config names would not exist. The SSH config,
+  the Windows and Android key writers and the GPG import all name their files through here, with
+  the type and the item's title:
+      {{- $file := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
+*/ -}}
+{{- $type := .type -}}
+{{- $name := .title | trim -}}
+{{- $prefix := printf "(?i)^%s:" (regexQuoteMeta $type) -}}
+{{- if regexMatch $prefix $name -}}
+{{-   $name = regexReplaceAll $prefix $name "" | trim -}}
+{{-   if not (hasSuffix (printf ".%s" $type | lower) (lower $name)) -}}
+{{-     $name = printf "%s.%s" $name $type -}}
+{{-   end -}}
+{{- end -}}
+{{- $name -}}

@@ -107,17 +107,26 @@ if [[ -f "$docker_tmpl" ]]; then
         EXIT_CODE=1
     fi
 
-    # An item without `registry name` names its registry by its title: the host in a
-    # `<context>@<host>.docker` title ("Item names" in AGENTS.md), or the whole title.
-    if output=$(chezmoi execute-template --config="$TMPDIR/chezmoi.yaml" \
-        --override-data '{"deviceName":"standard-titles"}' <"$docker_tmpl" 2>"$err_file") &&
-        [[ "$(jq -r '.auths | keys | join(" ")' <<<"$output" 2>/dev/null)" == "registry.bare.test registry.example.test" ]]; then
-        echo "[test-template-render] PASS: dot_docker/config.json.tmpl names a registry by its item's title" >&2
-    else
-        echo "[test-template-render] FAIL: dot_docker/config.json.tmpl did not name the registries by their titles: ${output:-}" >&2
-        cat "$err_file" >&2 || true
-        EXIT_CODE=1
-    fi
+    # An item without `registry name` names its registry by its title ("Item names" in AGENTS.md):
+    # what follows the `@` of `docker:<context>@<host>`, or the rest of a `docker:` title without
+    # one, and of an old-shape title, the host in `<context>@<host>.docker`. The standard-titles
+    # device lists `docker:mine@registry.example.test` and `docker:registry.bare.test`, and the
+    # old-titles device the first of them the old way, `mine@registry.example.test.docker`.
+    declare -A DOCKER_AUTHS=(
+        [standard-titles]='registry.bare.test registry.example.test'
+        [old-titles]='registry.example.test'
+    )
+    for device in standard-titles old-titles; do
+        if output=$(chezmoi execute-template --config="$TMPDIR/chezmoi.yaml" \
+            --override-data "{\"deviceName\":\"$device\"}" <"$docker_tmpl" 2>"$err_file") &&
+            [[ "$(jq -r '.auths | keys | join(" ")' <<<"$output" 2>/dev/null)" == "${DOCKER_AUTHS[$device]}" ]]; then
+            echo "[test-template-render] PASS: dot_docker/config.json.tmpl names the registries of $device by their items' titles" >&2
+        else
+            echo "[test-template-render] FAIL: dot_docker/config.json.tmpl did not name the registries of $device '${DOCKER_AUTHS[$device]}' by their titles: ${output:-}" >&2
+            cat "$err_file" >&2 || true
+            EXIT_CODE=1
+        fi
+    done
 fi
 
 # Parse the complete shell template for both supported platforms.
@@ -160,22 +169,18 @@ for script in run_after_windows-001-create-ssh-public-keys.ps1.tmpl run_after_wi
     fi
 done
 
-# The PEM writer saves each key under the name the SSH config's IdentityFile gives it: the title,
-# with `.pem` added only when the title lacks it. Beside a key it added the extension to, it looks
-# for the copy an earlier revision saved under the bare title, and deletes that only when it holds
-# the same key; a title that ends in `.pem` already, in any case, gets neither. The test device's
-# titles lack it, and the standard-titles device's end in it. `make test ONLY=ssh-config` runs the
-# writer itself, under pwsh.
+# The PEM writer saves each key under the name the SSH config's IdentityFile gives it: the title
+# without its `pem:`, with `.pem` added only when the name lacks it, and builds no other path. The
+# test device's titles lack it, the old-titles device's end in it, in any case, and the
+# standard-titles device has one of each: `pem:acme@deploy`, and `acme@bastion.PEM`, still of the
+# old shape. `make test ONLY=ssh-config` runs the writer itself, under pwsh.
 pem_writer="$REPO_ROOT/.chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl"
 declare -A PEM_SAVED=(
     [testdevice]='Second PEM Key.pem|Test PEM Key.pem'
     [standard-titles]='acme@bastion.PEM|acme@deploy.pem'
+    [old-titles]='acme@bastion.PEM|acme@deploy.pem'
 )
-declare -A PEM_OLD_COPIES=(
-    [testdevice]='Second PEM Key|Test PEM Key'
-    [standard-titles]=''
-)
-for device in testdevice standard-titles; do
+for device in testdevice standard-titles old-titles; do
     # given the device note's PEM entries
     # when
     if ! output=$(chezmoi execute-template --config="$TMPDIR/chezmoi.yaml" \
@@ -186,19 +191,14 @@ for device in testdevice standard-titles; do
         continue
     fi
 
-    # then each key is saved under its file name, an old copy is looked for only under a bare
-    # title, and each one found is compared with the key before it is deleted
+    # then each key is saved under its file name, and the writer builds no other path
     saved=$(awk -F"'" '/^\$privateKeyFilePath = Join-Path / { print $2 }' <<<"$output" | sort | paste -sd'|' -)
-    old_copies=$(awk -F"'" '/^\$legacyFilePath = Join-Path / { print $2 }' <<<"$output" | sort | paste -sd'|' -)
-    found=$(grep -c '^\$legacyFilePath = Join-Path ' <<<"$output" || true)
-    compared=$(grep -c '(Get-FileHash -LiteralPath \$legacyFilePath).Hash -eq (Get-FileHash -LiteralPath \$privateKeyFilePath).Hash' <<<"$output" || true)
-    deleted=$(grep -c '^ *Remove-Item -LiteralPath \$legacyFilePath -Force$' <<<"$output" || true)
+    paths=$(grep -c 'Join-Path ' <<<"$output" || true)
     doubled=$(grep -ciF '.pem.pem' <<<"$output" || true)
-    if [[ "$saved" == "${PEM_SAVED[$device]}" ]] && [[ "$old_copies" == "${PEM_OLD_COPIES[$device]}" ]] &&
-        [[ "$compared" == "$found" ]] && [[ "$deleted" == "$found" ]] && [[ "$doubled" == "0" ]]; then
-        echo "[test-template-render] PASS: the PEM writer for $device saves '$saved' and looks for old copies at '${old_copies:-nowhere}'" >&2
+    if [[ "$saved" == "${PEM_SAVED[$device]}" ]] && [[ "$paths" == "2" ]] && [[ "$doubled" == "0" ]]; then
+        echo "[test-template-render] PASS: the PEM writer for $device saves '$saved' and builds no other path" >&2
     else
-        echo "[test-template-render] FAIL: the PEM writer for $device saves '$saved', not '${PEM_SAVED[$device]}', looks for old copies at '$old_copies', not '${PEM_OLD_COPIES[$device]}', compares $compared and deletes $deleted of $found, and names $doubled files with the extension twice" >&2
+        echo "[test-template-render] FAIL: the PEM writer for $device saves '$saved', not '${PEM_SAVED[$device]}', builds $paths paths, not 2, and names $doubled files with the extension twice" >&2
         EXIT_CODE=1
     fi
 done
@@ -472,14 +472,14 @@ azure_principals='[
     }
 ]'
 render_exactly "the test device on Linux" '{"chezmoi":{"os":"linux"}}' "private_dot_npmrc.tmpl" "$npmrc" \
-    '[npmrc] WARN: skipped the registry "Second Default npm Registry": "Default npm Registry" already replaces the default registry' \
-    '[npmrc] WARN: skipped the registry "Incomplete npm Registry": it needs a registry and a credential'
+    '[npmrc] WARN: skipped the registry "npm:Second Default npm Registry": "npm:Default npm Registry" already replaces the default registry' \
+    '[npmrc] WARN: skipped the registry "npm:Incomplete npm Registry": it needs a registry and a credential'
 for platform in windows linux; do
     override="{\"chezmoi\":{\"os\":\"$platform\"}}"
     render_exactly "the test device on $platform" "$override" "dot_aws/private_credentials.tmpl" "$aws_credentials" \
-        '[aws] WARN: skipped "Incomplete AWS Profile"'
+        '[aws] WARN: skipped "aws:Incomplete AWS Profile"'
     render_exactly "the test device on $platform" "$override" "dot_azure/private_service_principal_entries.json.tmpl" \
-        "$azure_principals" '[azure] WARN: skipped "Incomplete Service Principal"'
+        "$azure_principals" '[azure] WARN: skipped "azure-sp:Incomplete Service Principal"'
 done
 plain='"deviceName":"plain-device"'
 render_exactly "a device that lists none" "{$plain,\"chezmoi\":{\"os\":\"linux\"}}" "private_dot_npmrc.tmpl" \

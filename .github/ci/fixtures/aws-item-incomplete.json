@@ -1,6 +1,6 @@
 {
   "id": "mock-aws-incomplete-id",
-  "title": "Incomplete AWS Profile",
+  "title": "aws:Incomplete AWS Profile",
   "category": "API_CREDENTIAL",
   "fields": [
     {

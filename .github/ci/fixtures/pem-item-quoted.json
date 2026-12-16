@@ -1,5 +1,5 @@
 {
-  "title": "acme@it's $(echo injected).pem",
+  "title": "pem:acme@it's $(echo injected)",
   "category": "SECURE_NOTE",
   "fields": [
     {

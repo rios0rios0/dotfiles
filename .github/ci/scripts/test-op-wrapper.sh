@@ -165,9 +165,10 @@ if command -v chezmoi >/dev/null 2>&1; then
     fi
 
     # The calls the templates that read the device note make, logged by the mock op, rendered for
-    # Windows and for Linux: those deployed on Windows, and ~/.npmrc's, which reads the note's lists
-    # through the same lib-device-items.tmpl as the AWS and Azure ones. The mock serves the
-    # device-note fixture, whose entries make each template call 1Password more than once.
+    # Windows and for Linux: those deployed on Windows, the warning about item names of the old
+    # shape, which every platform runs, and ~/.npmrc's, which reads the note's lists through the same
+    # lib-device-items.tmpl as the AWS and Azure ones. The mock serves the device-note fixture, whose
+    # entries make each template call 1Password more than once.
     # ~/.aws/config's modify-template reads the file on stdin, here none.
     MOCK_OP="$REPO_ROOT/.github/ci/fixtures/mock-op.sh"
     printf 'sourceDir: "%s"\nonePassword:\n  command: "%s"\ndata:\n  deviceName: "testdevice"\n' \
@@ -179,7 +180,8 @@ if command -v chezmoi >/dev/null 2>&1; then
             dot_wakatime.cfg.tmpl dot_aws/private_credentials.tmpl \
             dot_azure/private_service_principal_entries.json.tmpl private_dot_npmrc.tmpl \
             .chezmoiscripts/run_after_windows-001-create-ssh-public-keys.ps1.tmpl \
-            .chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl; do
+            .chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl \
+            .chezmoiscripts/run_after_zz-warn-old-item-names.tmpl; do
             chezmoi execute-template --config "$TMP/mock.yaml" --override-data "$1" <"$REPO_ROOT/$template" \
                 2>&1 >/dev/null | sed -n 's/^\[mock-op\] called with: //p' >>"$TMP/calls.log" ||
                 echo "(template failed: $template)" >>"$TMP/calls.log"

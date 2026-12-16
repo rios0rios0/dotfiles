@@ -1,6 +1,6 @@
 {
   "id": "mock-aws-default-id",
-  "title": "Default AWS Profile",
+  "title": "aws:Default AWS Profile",
   "category": "API_CREDENTIAL",
   "fields": [
     {

@@ -1,14 +1,16 @@
 {{- /*
-  The 1Password items this device's note lists as `<type>:<Item Name>` lines in its notesPlain, in
-  the note's order, as JSON: {"items": [{"title": "...", "fields": {"<label>": "<value>", ...}}]},
-  every value trimmed -- the way dot_docker/config.json.tmpl reads its `docker:` lines. Call it with
-  the type and the calling template's context:
+  The 1Password items this device's note lists as lines of a type in its notesPlain, in the note's
+  order, as JSON: {"items": [{"title": "...", "fields": {"<label>": "<value>", ...}}]}, every value
+  trimmed -- the way dot_docker/config.json.tmpl reads its `docker:` lines. Each line is read through
+  lib-note-line.tmpl, so `npm:acme@frontend` names the item `npm:acme@frontend`, and an old-shape
+  `npm:acme@frontend.npm` the item `acme@frontend.npm`. Call it with the type and the calling
+  template's context:
       {{- $items := (includeTemplate "lib-device-items.tmpl" (dict "type" "npm" "ctx" .) | fromJson).items -}}
   The note comes from the `personal` vault and the items from `Private`. chezmoi fetches each once
   per run, so templates that read the same type, or the same note, share the calls.
 */ -}}
 {{- $ctx := .ctx -}}
-{{- $prefix := printf "%s:" .type -}}
+{{- $type := .type -}}
 {{- $op := includeTemplate "lib-onepassword.tmpl" $ctx | fromJson -}}
 {{- $notes := "" -}}
 {{- range (onepassword (printf "Device: %s" $ctx.deviceName) "personal" $op.account).fields -}}
@@ -18,9 +20,9 @@
 {{- end -}}
 {{- $items := list -}}
 {{- range splitList "\n" $notes -}}
-{{-   $entry := . | trim -}}
-{{-   if hasPrefix $prefix $entry -}}
-{{-     $item := onepassword (trimPrefix $prefix $entry | trim) "Private" $op.account -}}
+{{-   $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+{{-   if eq $line.type $type -}}
+{{-     $item := onepassword $line.title "Private" $op.account -}}
 {{-     $fields := dict -}}
 {{-     range $item.fields -}}
 {{-       if hasKey . "value" -}}

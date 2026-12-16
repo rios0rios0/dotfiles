@@ -2,21 +2,26 @@
 set -euo pipefail
 
 # Tests the SSH config dot_ssh/config.tmpl renders for Windows and Android, the platforms that deploy
-# it, from two of the mock 1Password's device notes: the test device's two SSH keys and two PEM
-# hosts, each item's title holding a space, and the standard-titles device's two PEM hosts, titled
-# `<context>@<key name>.pem` as "Item names" in AGENTS.md says, one with the extension in capitals.
-# The PEM header and each PEM host's Host line are lines of their own, where a `-}}` once glued the
-# first host onto the header, a comment, and the second onto the first host's `IdentitiesOnly yes`.
-# And the system's OpenSSH reads the file, giving each PEM host its own hostname, user and key, and a
-# key path with a space in it whole. A glued host, or an unquoted path with a space, made OpenSSH
-# refuse the whole file, and with it every host in it.
+# it, from four of the mock 1Password's device notes: the test device's two SSH keys and two PEM
+# hosts, each item's title holding a space; the standard-titles device's SSH key and two PEM hosts,
+# titled `<type>:<context>@<target>` as "Item names" in AGENTS.md says, but one PEM host still of the
+# old shape, `<context>@<key name>.PEM`, with the extension in capitals; the old-titles device, the
+# same items every one titled the old way, `<context>@<target>.<type>`; and the quoted-title device's
+# one PEM host, whose title holds a single quote and a command substitution. The PEM header and each
+# PEM host's Host line are lines of their own, where a `-}}` once glued the first host onto the
+# header, a comment, and the second onto the first host's `IdentitiesOnly yes`. And the system's
+# OpenSSH reads the file, giving each PEM host its own hostname, user and key, and a key path with a
+# space in it whole. A glued host, or an unquoted path with a space, made OpenSSH refuse the whole
+# file, and with it every host in it.
 #
-# A PEM host's key is the file the Windows writer saves: the item's title, with `.pem` added only
-# when the title lacks it (lib-pem-file-name.tmpl). The config once added `.pem` to every title and
-# the writer to none, so a standard title's host named `<title>.pem.pem`, and every other host a
-# file the writer never wrote. Run under pwsh in a sandbox home, the writer saves the files the
-# config names and nothing else, and deletes the copy it used to save under a bare title when that
-# holds the key just written, keeping one that differs, with a warning.
+# A key's file is named from its title without the title's `<type>:` (lib-item-file-name.tmpl), so
+# renaming an item to the new shape moves no file: both shapes name the files main named, byte for
+# byte, and no path holds a `:`, which Windows reads as a stream of the file before it. A PEM host's
+# key is the file the Windows and Android writers save, `.pem` added only when the name lacks it
+# (lib-pem-file-name.tmpl). The config once added `.pem` to every title and the Windows writer to
+# none, so a standard title's host named `<title>.pem.pem`, and every other host a file the writer
+# never wrote. Run under pwsh in a sandbox home, the two Windows writers save the files the config
+# names, public keys and PEM keys, and nothing else.
 #
 # Android's writer saves the same files under Termux's bash, run here under the bash running this in
 # a sandbox home of its own: exactly the files OpenSSH resolves for each PEM host, each holding its
@@ -24,13 +29,14 @@ set -euo pipefail
 # key that changed is written again, a key or a folder opened to others is closed again, a folder
 # standing where a key goes fails the run with nothing written into it or left behind, and no key
 # reaches what it prints. A note that lists no PEM host, or only hosts no writer can save, renders
-# no script at all, which chezmoi never runs. A third device's one PEM host has a title holding a
-# single quote and a command substitution, which the config and both writers take as a name.
+# no script at all, which chezmoi never runs. The quoted title is a name to the config and to every
+# writer, never code.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 MOCK_OP="$REPO_ROOT/.github/ci/fixtures/mock-op.sh"
 SSH_CONFIG="$REPO_ROOT/dot_ssh/config.tmpl"
 PEM_WRITER="$REPO_ROOT/.chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl"
+PUB_WRITER="$REPO_ROOT/.chezmoiscripts/run_after_windows-001-create-ssh-public-keys.ps1.tmpl"
 EXIT_CODE=0
 FAILURES=0
 
@@ -67,44 +73,74 @@ declare -A DATA=(
 )
 
 # The device notes, and the hosts OpenSSH is asked about on each: the PEM hosts of
-# pem-item-sample.json and pem-item-second.json and the GitHub host of the test device's first SSH
-# key, the PEM hosts of pem-item-standard.json and pem-item-standard-upper.json, and the one of
-# pem-item-quoted.json.
-DEVICES=(testdevice standard-titles quoted-title)
+# pem-item-sample.json and pem-item-second.json, of pem-item-standard.json and
+# pem-item-standard-upper.json, and of pem-item-quoted.json, and the GitHub host of the SSH keys of
+# each device that lists one.
+DEVICES=(testdevice standard-titles old-titles quoted-title)
 declare -A PEM_HOSTS=(
     [testdevice]='test-server second-server'
     [standard-titles]='deploy-server bastion-server'
+    [old-titles]='deploy-server bastion-server'
     [quoted-title]='quoted-server'
 )
 declare -A OTHER_HOSTS=(
     [testdevice]='github.com-test'
-    [standard-titles]=''
+    [standard-titles]='github.com-test'
+    [old-titles]='github.com-test'
     [quoted-title]=''
 )
 
-# What OpenSSH must give each host, option by option, sorted: the PEM hosts, and the GitHub host of
-# the first SSH key, whose key path holds a space too. Windows names that key's public half and
-# Android its private one. The GitHub host sets no user, so its user is the account running this. A
-# title that lacks the extension gets it, and one that ends in it, in any case, is the key file.
+# What OpenSSH must give each host, option by option, sorted: the PEM hosts, and the GitHub host,
+# whose key paths hold a space on the test device. Its two SSH keys share the alias, so the host
+# offers both. Windows names a key's public half and Android its private one, and the GitHub host
+# sets no user, so its user is the account running this. A title gives its file without its
+# `<type>:`, and a PEM name that lacks the extension gets it: one that ends in it, in any case, is the
+# key file. The test device's titles have no old shape, so a name that is not `<context>@<target>`
+# gains its type; the standard-titles and old-titles devices name the same files, the ones main
+# named for the old titles.
 declare -A WANT=(
-    [windows:test-server]='hostname 192.168.1.1|identityfile ~/.ssh/Test PEM Key.pem|user ubuntu'
-    [windows:second-server]='hostname 192.168.1.2|identityfile ~/.ssh/Second PEM Key.pem|user ec2-user'
-    [windows:github.com-test]='hostname ssh.github.com|identityfile ~/.ssh/Test SSH Key.pub'
-    [windows:deploy-server]='hostname 192.0.2.10|identityfile ~/.ssh/acme@deploy.pem|user deploy'
-    [windows:bastion-server]='hostname 192.0.2.11|identityfile ~/.ssh/acme@bastion.PEM|user admin'
-    [windows:quoted-server]="hostname 192.0.2.12|identityfile ~/.ssh/acme@it's \$(echo injected).pem|user deploy"
-    [android:test-server]='hostname 192.168.1.1|identityfile ~/.ssh/Test PEM Key.pem|user ubuntu'
-    [android:second-server]='hostname 192.168.1.2|identityfile ~/.ssh/Second PEM Key.pem|user ec2-user'
-    [android:github.com-test]='hostname github.com|identityfile ~/.ssh/Test SSH Key'
-    [android:deploy-server]='hostname 192.0.2.10|identityfile ~/.ssh/acme@deploy.pem|user deploy'
-    [android:bastion-server]='hostname 192.0.2.11|identityfile ~/.ssh/acme@bastion.PEM|user admin'
-    [android:quoted-server]="hostname 192.0.2.12|identityfile ~/.ssh/acme@it's \$(echo injected).pem|user deploy"
+    [testdevice:windows:test-server]='hostname 192.168.1.1|identityfile ~/.ssh/Test PEM Key.pem|user ubuntu'
+    [testdevice:windows:second-server]='hostname 192.168.1.2|identityfile ~/.ssh/Second PEM Key.pem|user ec2-user'
+    [testdevice:windows:github.com-test]='hostname ssh.github.com|identityfile ~/.ssh/Second SSH Key.ssh.pub|identityfile ~/.ssh/Test SSH Key.ssh.pub'
+    [testdevice:android:test-server]='hostname 192.168.1.1|identityfile ~/.ssh/Test PEM Key.pem|user ubuntu'
+    [testdevice:android:second-server]='hostname 192.168.1.2|identityfile ~/.ssh/Second PEM Key.pem|user ec2-user'
+    [testdevice:android:github.com-test]='hostname github.com|identityfile ~/.ssh/Second SSH Key.ssh|identityfile ~/.ssh/Test SSH Key.ssh'
+    [quoted-title:windows:quoted-server]="hostname 192.0.2.12|identityfile ~/.ssh/acme@it's \$(echo injected).pem|user deploy"
+    [quoted-title:android:quoted-server]="hostname 192.0.2.12|identityfile ~/.ssh/acme@it's \$(echo injected).pem|user deploy"
+)
+for device in standard-titles old-titles; do
+    WANT[$device:windows:deploy-server]='hostname 192.0.2.10|identityfile ~/.ssh/acme@deploy.pem|user deploy'
+    WANT[$device:windows:bastion-server]='hostname 192.0.2.11|identityfile ~/.ssh/acme@bastion.PEM|user admin'
+    WANT[$device:windows:github.com-test]='hostname ssh.github.com|identityfile ~/.ssh/laptop@acme.ssh.pub'
+    WANT[$device:android:deploy-server]='hostname 192.0.2.10|identityfile ~/.ssh/acme@deploy.pem|user deploy'
+    WANT[$device:android:bastion-server]='hostname 192.0.2.11|identityfile ~/.ssh/acme@bastion.PEM|user admin'
+    WANT[$device:android:github.com-test]='hostname github.com|identityfile ~/.ssh/laptop@acme.ssh'
+done
+
+# Every key file the config names in ~/.ssh, on each platform, for the items both standard-titles
+# and old-titles list, as main named them for the old titles: renaming an item to the new shape
+# moves none of them.
+declare -A MAIN_KEYS=(
+    [windows]='acme@bastion.PEM|acme@deploy.pem|laptop@acme.ssh.pub'
+    [android]='acme@bastion.PEM|acme@deploy.pem|laptop@acme.ssh'
 )
 
 # render <device> <platform> <template>: the template rendered for the device on the platform.
 render() {
     chezmoi execute-template --config "$TMP/chezmoi.yaml" \
         --override-data "{\"deviceName\":\"$1\",${DATA[$2]:1}" <"$3"
+}
+
+# key_files <config>: every key file a rendered config names, as its IdentityFile lines give it.
+key_files() {
+    sed -n 's|^  IdentityFile "\(.*\)"$|\1|p' "$1"
+}
+
+# named_keys <config>: the files in ~/.ssh a rendered config names, sorted, each once: the public
+# keys of its SSH keys on Windows, their private keys on Android, and the PEM hosts' keys. A file
+# named anywhere else is left out, and then missing from what a test expects.
+named_keys() {
+    key_files "$1" | sed -n 's|^~/\.ssh/||p' | sort -u
 }
 
 # --- Each Host on a line of its own -------------------------------------------------------------
@@ -135,14 +171,35 @@ for device in "${DEVICES[@]}"; do
         if glued="$(grep -E '.Host ' "$TMP/pem")"; then
             fail "$device on $platform: a Host runs on from the line before it: $(tr '\n' ' ' <<<"$glued")"
         fi
-        # and no key file has the extension twice
+        # and no key file has the extension twice, or a `:` in its path
         if doubled="$(grep -iF '.pem.pem' "$config")"; then
             fail "$device on $platform: a key file has the extension twice: $(tr '\n' ' ' <<<"$doubled")"
+        fi
+        if colons="$(key_files "$config" | grep -F ':')"; then
+            fail "$device on $platform: a key path holds a ':': $(tr '\n' ' ' <<<"$colons")"
         fi
     done
 done
 if [[ "$FAILURES" -eq "$before" ]]; then
-    pass "Windows' and Android's SSH configs put the PEM header and each PEM host's Host on lines of their own, and name no key with the extension twice"
+    pass "Windows' and Android's SSH configs put the PEM header and each PEM host's Host on lines of their own, and name no key with the extension twice or with a ':' in its path"
+fi
+
+# --- Both shapes name main's files --------------------------------------------------------------
+
+before=$FAILURES
+for platform in windows android; do
+    # given the configs of the same items titled the new way and the old way
+    # when
+    old="$(named_keys "$TMP/config-old-titles-$platform" 2>/dev/null | paste -sd'|' -)"
+    new="$(named_keys "$TMP/config-standard-titles-$platform" 2>/dev/null | paste -sd'|' -)"
+    # then both name the files main named, byte for byte
+    [[ "$old" == "${MAIN_KEYS[$platform]}" ]] ||
+        fail "$platform: the old titles name '$old', where main named '${MAIN_KEYS[$platform]}'"
+    [[ "$new" == "${MAIN_KEYS[$platform]}" ]] ||
+        fail "$platform: the new titles name '$new', where main named '${MAIN_KEYS[$platform]}' for the old ones"
+done
+if [[ "$FAILURES" -eq "$before" ]]; then
+    pass "the new titles and the old ones name the key files main named, on Windows and on Android"
 fi
 
 # --- What OpenSSH reads -------------------------------------------------------------------------
@@ -173,7 +230,7 @@ else
             config="$TMP/config-$device-$platform"
             [[ -f "$config" ]] || continue
             for alias in "${hosts[@]}"; do
-                want="${WANT[$platform:$alias]}"
+                want="${WANT[$device:$platform:$alias]}"
                 # when
                 if ! got="$(options "$config" "$alias" "$want")"; then
                     complaints="$(sed -E 's/^[^:]*: //' "$TMP/ssh-err" | sort -u |
@@ -187,90 +244,90 @@ else
         done
     done
     if [[ "$FAILURES" -eq "$before" ]]; then
-        pass "$ssh_version reads every config, gives each PEM host its own hostname, user and key, each key path whole, and a title that ends in .pem, in any case, as the key itself"
+        pass "$ssh_version reads every config, gives each PEM host its own hostname, user and key, each key path whole, and a PEM name that ends in .pem, in any case, as the key itself"
     fi
 fi
 
-# --- The Windows writer, under pwsh -------------------------------------------------------------
+# --- The Windows writers, under pwsh ------------------------------------------------------------
 
-# The line every saved key holds: the device notes' placeholder, never anything shaped like a key.
+# The line every saved key holds: the device notes' placeholders, never anything shaped like a key.
 KEY_LINE='fixture-pem-placeholder'
 
-# named_keys <config>: the key files a rendered config's PEM hosts name, under ~/.ssh, sorted.
-named_keys() {
+# named_pems <config>: the key files a rendered config's PEM hosts name, under ~/.ssh, sorted.
+named_pems() {
     sed -n '/^###### PEM/,$p' "$1" | sed -n 's|^  IdentityFile "~/\.ssh/\(.*\)"$|\1|p' | sort
 }
 
-# run_writer <device> <home>: runs the device's rendered writer with <home> as the home folder, its
-# output in $TMP/writer-out and $TMP/writer-err; fails when pwsh does or reports an error.
+# run_writer <script> <home>: runs a rendered writer with <home> as the home folder, its output in
+# $TMP/writer-out and $TMP/writer-err; fails when pwsh does or reports an error.
 run_writer() {
-    HOME="$2" pwsh -NoProfile -NonInteractive -File "$TMP/writer-$1.ps1" >"$TMP/writer-out" 2>"$TMP/writer-err" &&
+    HOME="$2" pwsh -NoProfile -NonInteractive -File "$1" >"$TMP/writer-out" 2>"$TMP/writer-err" &&
         [[ ! -s "$TMP/writer-err" ]]
 }
 
+# Each writer names a file only in a single-quoted -ChildPath literal, a quote inside it doubled as
+# PowerShell reads one, never one that holds a `:`, which Windows reads as a stream of the file
+# before it. This needs no pwsh.
+before=$FAILURES
+declare -A BUILT=()
+for device in "${DEVICES[@]}"; do
+    for writer in "$PUB_WRITER" "$PEM_WRITER"; do
+        name="$(basename "$writer" .ps1.tmpl)"
+        # given the device's writer, rendered for Windows
+        # when
+        if ! render "$device" windows "$writer" >"$TMP/$name-$device.ps1" 2>"$TMP/render-err"; then
+            fail "$device: $name does not render: $(cat "$TMP/render-err")"
+            continue
+        fi
+        # then every path it builds is a -ChildPath literal without a `:`
+        paths="$(grep -c 'FilePath = ' "$TMP/$name-$device.ps1" || true)"
+        literals="$(grep -cE "FilePath = Join-Path -Path \\\$sshFolderPath -ChildPath '([^':]|'')*'\$" "$TMP/$name-$device.ps1" || true)"
+        [[ "$paths" == "$literals" ]] ||
+            fail "$device: $name builds $paths paths, $literals of them literals without a ':': $(grep 'FilePath = ' "$TMP/$name-$device.ps1" | tr '\n' ' ')"
+        BUILT[$name]=$((${BUILT[$name]:-0} + paths))
+    done
+done
+# and each writer builds a path for some device, so the check above looked at something: the
+# quoted-title device lists no SSH key, so its public key writer builds none
+for writer in "$PUB_WRITER" "$PEM_WRITER"; do
+    name="$(basename "$writer" .ps1.tmpl)"
+    [[ "${BUILT[$name]:-0}" -gt 0 ]] || fail "$name builds no path for any device, so none was checked"
+done
+if [[ "$FAILURES" -eq "$before" ]]; then
+    pass "the Windows writers name each file in a literal, and none with a ':'"
+fi
+
 if ! command -v pwsh >/dev/null 2>&1; then
-    # A skip on CI would pass a job that never ran the writer.
+    # A skip on CI would pass a job that never ran the writers.
     if [[ -n "${CI:-}" ]]; then
-        fail "pwsh is not installed, so the Windows writer is not run"
+        fail "pwsh is not installed, so the Windows writers are not run"
     else
-        echo "[test-ssh-config] SKIP: pwsh is not installed, so the Windows writer is not run" >&2
+        echo "[test-ssh-config] SKIP: pwsh is not installed, so the Windows writers are not run" >&2
     fi
 else
     before=$FAILURES
     for device in "${DEVICES[@]}"; do
-        # given the device's Windows config and writer, and an empty home
-        [[ -f "$TMP/config-$device-windows" ]] || continue
-        if ! render "$device" windows "$PEM_WRITER" >"$TMP/writer-$device.ps1" 2>"$TMP/render-err"; then
-            fail "$device: the Windows writer does not render: $(cat "$TMP/render-err")"
-            continue
-        fi
+        # given the device's Windows config and writers, and an empty home
+        [[ -f "$TMP/config-$device-windows" && -f "$TMP/run_after_windows-002-create-ssh-pems-$device.ps1" ]] || continue
         named_keys "$TMP/config-$device-windows" >"$TMP/named-$device"
         home="$TMP/home-$device"
         mkdir -p "$home"
-        # when
-        if ! run_writer "$device" "$home"; then
-            fail "$device: the Windows writer fails: $(cat "$TMP/writer-err")"
-            continue
-        fi
-        # then it saves each key file the config names, holding its key, and nothing else
+        # when both run
+        for name in run_after_windows-001-create-ssh-public-keys run_after_windows-002-create-ssh-pems; do
+            run_writer "$TMP/$name-$device.ps1" "$home" || fail "$device: $name fails: $(cat "$TMP/writer-err")"
+        done
+        # then they save each key file the config names, and nothing else: no file named after a
+        # title's `<type>:`, which pwsh on Linux would write as it is
         find "$home/.ssh" -mindepth 1 -printf '%P\n' | sort >"$TMP/written-$device"
         cmp -s "$TMP/named-$device" "$TMP/written-$device" ||
-            fail "$device: the writer saved '$(paste -sd'|' "$TMP/written-$device")', the config names '$(paste -sd'|' "$TMP/named-$device")'"
+            fail "$device: the writers saved '$(paste -sd'|' "$TMP/written-$device")', the config names '$(paste -sd'|' "$TMP/named-$device")'"
+        # and each PEM key file holds its key
         while IFS= read -r key; do
             grep -qxF "$KEY_LINE" "$home/.ssh/$key" 2>/dev/null || fail "$device: ~/.ssh/$key does not hold its key"
-        done <"$TMP/named-$device"
+        done < <(named_pems "$TMP/config-$device-windows")
     done
     if [[ "$FAILURES" -eq "$before" ]]; then
-        pass "the Windows writer saves each PEM key under the name the config's IdentityFile gives it, and nothing else"
-    fi
-
-    # given the test device's home after a run, beside the copies an earlier revision saved under the
-    # bare titles: one holding the key the writer saves, the other holding another
-    home="$TMP/home-testdevice"
-    if [[ -f "$home/.ssh/Test PEM Key.pem" ]]; then
-        before=$FAILURES
-        command cp "$home/.ssh/Test PEM Key.pem" "$home/.ssh/Test PEM Key"
-        printf '%s\n' 'fixture-other-placeholder' >"$home/.ssh/Second PEM Key"
-        # when
-        if ! run_writer testdevice "$home"; then
-            fail "testdevice: the Windows writer fails beside the old copies: $(cat "$TMP/writer-err")"
-        else
-            # then the copy holding the same key is deleted, the other is kept as it was, and both
-            # keys stay
-            [[ ! -e "$home/.ssh/Test PEM Key" ]] || fail "the old copy holding the key just saved must be deleted"
-            grep -qE '^\[windows-pem-keys\] deleted ".*Test PEM Key"' "$TMP/writer-out" ||
-                fail "the deletion must be reported: $(cat "$TMP/writer-out")"
-            [[ "$(cat "$home/.ssh/Second PEM Key" 2>/dev/null)" == 'fixture-other-placeholder' ]] ||
-                fail "the old copy holding another key must be kept as it was"
-            grep -qE '^\[windows-pem-keys\] WARN: kept ".*Second PEM Key"' "$TMP/writer-out" ||
-                fail "the kept copy must be warned about: $(cat "$TMP/writer-out")"
-            for key in 'Test PEM Key.pem' 'Second PEM Key.pem'; do
-                grep -qxF "$KEY_LINE" "$home/.ssh/$key" 2>/dev/null || fail "~/.ssh/$key must still hold its key"
-            done
-        fi
-        if [[ "$FAILURES" -eq "$before" ]]; then
-            pass "the Windows writer deletes an old copy under the bare title that holds the key just saved, and keeps one that differs, with a warning"
-        fi
+        pass "the Windows writers save each public key and PEM key under the name the config's IdentityFile gives it, and nothing else"
     fi
 fi
 

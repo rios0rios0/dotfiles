@@ -6,7 +6,7 @@
       "id": "notesPlain",
       "type": "STRING",
       "label": "notesPlain",
-      "value": "docker:mine@registry.example.test.docker\ndocker:registry.bare.test\npem:acme@deploy.pem\npem:acme@bastion.PEM"
+      "value": "ssh:laptop@acme\ngpg:me@example.com\npem:acme@deploy\npem:acme@bastion.PEM\ndocker:mine@registry.example.test\ndocker:registry.bare.test\nnpm:acme@frontend\naws:acme@prod\nazure-sp:acme@acmecorp"
     }
   ]
 }

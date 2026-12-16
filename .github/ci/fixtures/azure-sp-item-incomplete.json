@@ -1,6 +1,6 @@
 {
   "id": "mock-azure-sp-incomplete-id",
-  "title": "Incomplete Service Principal",
+  "title": "azure-sp:Incomplete Service Principal",
   "category": "API_CREDENTIAL",
   "fields": [
     {

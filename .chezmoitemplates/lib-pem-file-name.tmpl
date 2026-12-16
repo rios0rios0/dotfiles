@@ -1,16 +1,17 @@
 {{- /*
-  The name of the file in ~/.ssh that holds a PEM key from 1Password: the item's title, with `.pem`
-  added only when the title does not already end in it, in any case. A title of the standard shape,
-  `<context>@<key name>.pem` ("Item names" in AGENTS.md), is the file name as it is. The SSH
-  config's IdentityFile (dot_ssh/config.tmpl) and the Windows and Android writers
+  The name of the file in ~/.ssh that holds a PEM key from 1Password: the name lib-item-file-name.tmpl
+  gives the item's title, with `.pem` added only when that does not already end in it, in any case.
+  A title of the standard shape, `pem:<context>@<key name>` ("Item names" in AGENTS.md), gives
+  `<context>@<key name>.pem`, and one of the old shape, `<context>@<key name>.pem`, is the file name
+  as it is. The SSH config's IdentityFile (dot_ssh/config.tmpl) and the Windows and Android writers
   (run_after_windows-002-create-ssh-pems.ps1.tmpl, run_after_android-013-create-ssh-pems.sh.tmpl) all
   take the name from here, so the host and the file cannot disagree, as they did when one added
   `.pem` and the other did not. Call it with the title:
       {{- $pemFile := includeTemplate "lib-pem-file-name.tmpl" $item.title | trim -}}
 */ -}}
-{{- $title := . | trim -}}
-{{- if hasSuffix ".pem" (lower $title) -}}
-{{-   $title -}}
+{{- $name := includeTemplate "lib-item-file-name.tmpl" (dict "type" "pem" "title" .) | trim -}}
+{{- if hasSuffix ".pem" (lower $name) -}}
+{{-   $name -}}
 {{- else -}}
-{{-   printf "%s.pem" $title -}}
+{{-   printf "%s.pem" $name -}}
 {{- end -}}

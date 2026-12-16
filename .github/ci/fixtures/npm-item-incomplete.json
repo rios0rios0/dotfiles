@@ -1,6 +1,6 @@
 {
   "id": "mock-npm-incomplete-id",
-  "title": "Incomplete npm Registry",
+  "title": "npm:Incomplete npm Registry",
   "category": "API_CREDENTIAL",
   "fields": [
     {

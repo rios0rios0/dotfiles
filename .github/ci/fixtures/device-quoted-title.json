@@ -6,7 +6,7 @@
       "id": "notesPlain",
       "type": "STRING",
       "label": "notesPlain",
-      "value": "pem:acme@it's $(echo injected).pem"
+      "value": "pem:acme@it's $(echo injected)"
     }
   ]
 }

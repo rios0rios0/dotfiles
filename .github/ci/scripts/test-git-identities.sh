@@ -88,14 +88,16 @@ device_note() {
 }
 
 # The device note the end-to-end checks run against: four identities, the first being the default
-# one, with a workspace for three of them, one inside another, and one for no identity at all.
+# one, with a workspace for three of them, one inside another, and one for no identity at all. Each
+# line is its item's title ("Item names" in AGENTS.md), but the client's, still of the old shape,
+# which names the item `client@acme.ssh`.
 CLEAN="$TMP/clean"
 mkdir -p "$CLEAN"
-ssh_item "$CLEAN" "Default Key" default "Default Person" default@example.com "ssh-ed25519 AAAAdefault"
-ssh_item "$CLEAN" "Personal Key" personal "Person Al" personal@example.com "ssh-ed25519 AAAApersonal"
-ssh_item "$CLEAN" "Work Key" work "Work Person" work@example.org "ssh-rsa AAAAwork"
-ssh_item "$CLEAN" "Client Key" client "Client Person" client@example.net "ssh-ed25519 AAAAclient"
-device_note "$CLEAN" $'ssh:Default Key\nssh:Personal Key\nssh:Work Key\nssh:Client Key' \
+ssh_item "$CLEAN" "ssh:Default Key" default "Default Person" default@example.com "ssh-ed25519 AAAAdefault"
+ssh_item "$CLEAN" "ssh:Personal Key" personal "Person Al" personal@example.com "ssh-ed25519 AAAApersonal"
+ssh_item "$CLEAN" "ssh:Work Key" work "Work Person" work@example.org "ssh-rsa AAAAwork"
+ssh_item "$CLEAN" "client@acme.ssh" client "Client Person" client@example.net "ssh-ed25519 AAAAclient"
+device_note "$CLEAN" $'ssh:Default Key\nssh:Personal Key\nssh:Work Key\nssh:client@acme.ssh' \
     'personal=$HOME/Development/' \
     'client=~/Development/dev.azure.com/SomeOrg/client-project' \
     'work=${HOME}/Development/dev.azure.com/SomeOrg//' \
@@ -106,12 +108,12 @@ device_note "$CLEAN" $'ssh:Default Key\nssh:Personal Key\nssh:Work Key\nssh:Clie
 # missing its email, a line break in a field, and a workspace that is a relative path.
 BAD="$TMP/bad"
 mkdir -p "$BAD"
-ssh_item "$BAD" "Default Key" default "Default Person" default@example.com "ssh-ed25519 AAAAdefault"
-ssh_item "$BAD" "Work Key" work "Work \"Q\" O'Brien \\ backslash" work@example.org "ssh-rsa AAAAwork"
-ssh_item "$BAD" "Path Key" "../evil" "Evil" evil@example.com "ssh-ed25519 AAAAevil"
-ssh_item "$BAD" "Second Work Key" work "Second" second@example.org "ssh-ed25519 AAAAsecond"
-ssh_item "$BAD" "Emailless Key" emailless "Emailless" "" "ssh-ed25519 AAAAemailless"
-ssh_item "$BAD" "Broken Key" broken $'Broken\nLine' broken@example.org "ssh-ed25519 AAAAbroken"
+ssh_item "$BAD" "ssh:Default Key" default "Default Person" default@example.com "ssh-ed25519 AAAAdefault"
+ssh_item "$BAD" "ssh:Work Key" work "Work \"Q\" O'Brien \\ backslash" work@example.org "ssh-rsa AAAAwork"
+ssh_item "$BAD" "ssh:Path Key" "../evil" "Evil" evil@example.com "ssh-ed25519 AAAAevil"
+ssh_item "$BAD" "ssh:Second Work Key" work "Second" second@example.org "ssh-ed25519 AAAAsecond"
+ssh_item "$BAD" "ssh:Emailless Key" emailless "Emailless" "" "ssh-ed25519 AAAAemailless"
+ssh_item "$BAD" "ssh:Broken Key" broken $'Broken\nLine' broken@example.org "ssh-ed25519 AAAAbroken"
 device_note "$BAD" $'ssh:Default Key\nssh:Work Key\nssh:Path Key\nssh:Second Work Key\nssh:Emailless Key\nssh:Broken Key' \
     'work=$HOME/Development/dev.azure.com/SomeOrg/' \
     'default=relative/path' \
@@ -160,10 +162,10 @@ fi
 # then
 [[ "$(jq -r '[.identities[].alias] | join(" ")' <<<"$lib")" == "default work" ]] ||
     fail "the identities must be 'default work', not '$(jq -r '[.identities[].alias] | join(" ")' <<<"$lib")'"
-for skipped in '"Path Key": its ssh alias "../evil" is not a plain file name' \
-    '"Second Work Key": "Work Key" already has the ssh alias "work"' \
-    '"Emailless Key": it needs an ssh username, an ssh email and a public key' \
-    '"Broken Key": a line break in its name or fields' \
+for skipped in '"ssh:Path Key": its ssh alias "../evil" is not a plain file name' \
+    '"ssh:Second Work Key": "ssh:Work Key" already has the ssh alias "work"' \
+    '"ssh:Emailless Key": it needs an ssh username, an ssh email and a public key' \
+    '"ssh:Broken Key": a line break in its name or fields' \
     'the workspace "default": "relative/path" is neither under ~ nor absolute'; do
     grep -qF -- "[git-identities] WARN: skipped $skipped" "$TMP/warnings" || fail "no warning that it skipped $skipped"
 done
