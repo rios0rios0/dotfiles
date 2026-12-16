@@ -168,6 +168,7 @@ if command -v chezmoi >/dev/null 2>&1; then
     # Windows and for Linux: those deployed on Windows, and ~/.npmrc's, which reads the note's lists
     # through the same lib-device-items.tmpl as the AWS and Azure ones. The mock serves the
     # device-note fixture, whose entries make each template call 1Password more than once.
+    # ~/.aws/config's modify-template reads the file on stdin, here none.
     MOCK_OP="$REPO_ROOT/.github/ci/fixtures/mock-op.sh"
     printf 'sourceDir: "%s"\nonePassword:\n  command: "%s"\ndata:\n  deviceName: "testdevice"\n' \
         "$REPO_ROOT" "$MOCK_OP" >"$TMP/mock.yaml"
@@ -175,7 +176,7 @@ if command -v chezmoi >/dev/null 2>&1; then
         local template
         : >"$TMP/calls.log"
         for template in dot_gitconfig.tmpl dot_ssh/config.tmpl dot_ssh/allowed_signers.tmpl dot_ssh/authorized_keys.tmpl \
-            dot_wakatime.cfg.tmpl dot_aws/private_credentials.tmpl dot_aws/config.tmpl \
+            dot_wakatime.cfg.tmpl dot_aws/private_credentials.tmpl \
             dot_azure/private_service_principal_entries.json.tmpl private_dot_npmrc.tmpl \
             .chezmoiscripts/run_after_windows-001-create-ssh-public-keys.ps1.tmpl \
             .chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl; do
@@ -183,6 +184,10 @@ if command -v chezmoi >/dev/null 2>&1; then
                 2>&1 >/dev/null | sed -n 's/^\[mock-op\] called with: //p' >>"$TMP/calls.log" ||
                 echo "(template failed: $template)" >>"$TMP/calls.log"
         done
+        chezmoi execute-template --config "$TMP/mock.yaml" --override-data "$1" --with-stdin \
+            --file "$REPO_ROOT/dot_aws/modify_config" </dev/null 2>&1 >/dev/null |
+            sed -n 's/^\[mock-op\] called with: //p' >>"$TMP/calls.log" ||
+            echo "(template failed: dot_aws/modify_config)" >>"$TMP/calls.log"
     }
 
     # given Windows
