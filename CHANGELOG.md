@@ -22,6 +22,20 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [3.0.1] - 2026-12-16
+
+### Changed
+
+- changed the pipeline runtime `golang` from `1.26` to `1.27`
+
+### Fixed
+
+- dated the history restart 2026-12-16 in `AGENTS.md` and in the home guide, which tell every agent never to push from a clone made before it, and dropped the `.gitleaksignore` entries for the first restart's root commit, whose two test strings the new root commit no longer holds
+
+### Security
+
+- restarted the history again from a single commit that holds the files of `main` unchanged, once they held no ciphertext, so that not even the post-quantum copies of the six age files that the first restart kept stay fetchable from the public repository: the 13 commits in between, with their pull requests, moved to the private `rios0rios0/dotfiles-before-reset`
+
 ## [3.0.0] - 2026-12-16
 
 ### Added

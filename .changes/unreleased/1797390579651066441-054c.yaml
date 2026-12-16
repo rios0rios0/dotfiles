@@ -1,3 +1,0 @@
-kind: 'Changed'
-body: 'changed the pipeline runtime `golang` from `1.26` to `1.27`'
-time: '2026-12-16T03:09:39.651066441Z'
