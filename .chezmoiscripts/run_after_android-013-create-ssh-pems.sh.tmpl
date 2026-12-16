@@ -1,0 +1,89 @@
+{{- /* Android's PEM writer, the twin of run_after_windows-002-create-ssh-pems.ps1.tmpl: see the comments in the script below. */ -}}
+{{- /* A device note that lists no pem: entry renders nothing, and chezmoi runs no script that renders empty. */ -}}
+{{- $deviceName := .deviceName -}}
+{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
+{{- $deviceNotes := "" -}}
+{{- range (onepassword (printf "Device: %s" $deviceName) "personal" $op.account).fields -}}
+{{-   if and (eq .label "notesPlain") (hasKey . "value") -}}
+{{-     $deviceNotes = .value -}}
+{{-   end -}}
+{{- end -}}
+{{- /* The line that ends each key's here-document: base64 has no `_`, and a key's other lines start with dashes or hold a `:`, so no line of a key is this one. The here-documents below spell it out, since the linter reads this file with every template action removed: keep the two in step. */ -}}
+{{- $endOfKey := "CHEZMOI_PEM_KEY_END" -}}
+{{- $pems := list -}}
+{{- range splitList "\n" $deviceNotes -}}
+{{-   $entry := . | trim -}}
+{{-   $type := index (split ":" $entry) "_0" -}}
+{{-   if and (ne $entry "") (eq $type "pem") -}}
+{{-     $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
+{{-     $item := onepassword $name "Private" $op.account -}}
+{{-     $file := includeTemplate "lib-pem-file-name.tmpl" ($item.title | trim) | trim -}}
+{{-     $key := "" -}}
+{{-     range $item.fields -}}
+{{-       if and (eq .label "notesPlain") (hasKey . "value") -}}
+{{- /* The key as the Windows writer reads it, the backticks of its code block trimmed, and the blank lines inside them too: OpenSSH loads no key of its own format whose first line is not the key's. */ -}}
+{{-         $key = .value | trimAll "`" | trim -}}
+{{-       end -}}
+{{-     end -}}
+{{-     if eq $key "" -}}
+{{-       warnf "[android-pem-keys] WARN: skipped \"%s\": its item's notes hold no key" $file -}}
+{{-     else if contains "/" $file -}}
+{{-       warnf "[android-pem-keys] WARN: skipped \"%s\": its name holds a /, and every key is a file in ~/.ssh itself" $file -}}
+{{-     else if regexMatch (printf "(?m)^%s$" $endOfKey) $key -}}
+{{-       warnf "[android-pem-keys] WARN: skipped \"%s\": its notes hold the line %s, which would cut the key short" $file $endOfKey -}}
+{{-     else -}}
+{{-       $pems = append $pems (dict "file" $file "key" $key) -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- if $pems -}}
+#!/data/data/com.termux/files/usr/bin/bash
+set -euo pipefail
+
+# Writes each PEM key the device note lists (its `pem:` entries) to ~/.ssh, under the name the SSH
+# config's IdentityFile gives it: the item's title, with `.pem` added only when the title does not
+# already end in it, in any case (.chezmoitemplates/lib-pem-file-name.tmpl). A key is written only
+# when the file does not hold it already, to a temporary file in ~/.ssh that is then renamed over
+# the old one, so an interrupted run never leaves half a key; the folder is 700, each key 600, and
+# no key is ever printed. A key whose item leaves the note stays, as on Windows: delete it by hand.
+
+sshFolder="$HOME/.ssh"
+umask 077
+mkdir -p "$sshFolder"
+chmod 700 "$sshFolder"
+
+# A run cut short between writing a key and renaming it into place left the key in a file named as
+# mktemp names them below, which no key's file is: every key's name ends in .pem.
+rm -f "$sshFolder"/.pem-writer.[[:alnum:]][[:alnum:]][[:alnum:]][[:alnum:]][[:alnum:]][[:alnum:]]
+
+pending=""
+trap 'if [[ -n "$pending" ]]; then rm -f "$pending"; fi' EXIT
+
+# save_pem <file>: saves the key read from stdin as ~/.ssh/<file>, readable by its owner alone,
+# unless the file holds that key already, in which case nothing in ~/.ssh is written. The key ends
+# in one newline, and stays off every command line: printf is bash's own.
+save_pem() {
+    local target="$sshFolder/$1" key
+    key="$(cat)"
+    if [[ -f "$target" ]] && printf '%s\n' "$key" | cmp -s - "$target"; then
+        if [[ "$(stat -L -c %a "$target")" != 600 ]]; then
+            chmod 600 "$target"
+            echo "[android-pem-keys] made \"$target\" readable by its owner alone" >&2
+        fi
+        return 0
+    fi
+    pending="$(mktemp "$sshFolder/.pem-writer.XXXXXX")"
+    printf '%s\n' "$key" >"$pending"
+    # -T: a folder where the key goes fails the run, rather than receiving the key
+    mv -fT "$pending" "$target"
+    pending=""
+    echo "[android-pem-keys] wrote \"$target\"" >&2
+}
+{{- range $pems }}
+
+pemFile={{ printf "'%s'" (.file | replace "'" "'\\''") }}
+save_pem "$pemFile" <<'CHEZMOI_PEM_KEY_END'
+{{ .key }}
+CHEZMOI_PEM_KEY_END
+{{- end }}
+{{ end -}}

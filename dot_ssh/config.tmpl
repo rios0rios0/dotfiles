@@ -134,11 +134,11 @@ Host bitbucket.org-{{ $sshAlias }}
       {{- $alias := index $f "pem host alias" | trim -}}
       {{- $host := index $f "pem host" | trim -}}
       {{- $user := index $f "pem user" | trim -}}
-      {{- /* The key file is the one the Windows writer saves: the title, with `.pem` added only when
-             the title lacks it (lib-pem-file-name.tmpl). The action before the block leaves its
-             right side untrimmed, as the VCS section's does: a `-}}` there eats the newlines before
-             Host, which then runs on from the PEM header, a comment, or from the host before it,
-             where OpenSSH refuses the whole file. */ -}}
+      {{- /* The key file is the one the Windows and Android writers save: the title, with `.pem`
+             added only when the title lacks it (lib-pem-file-name.tmpl). The action before the
+             block leaves its right side untrimmed, as the VCS section's does: a `-}}` there eats
+             the newlines before Host, which then runs on from the PEM header, a comment, or from
+             the host before it, where OpenSSH refuses the whole file. */ -}}
       {{- $pemIdentityFile := print "~/.ssh/" (includeTemplate "lib-pem-file-name.tmpl" $pemName | trim) }}
 
 Host {{ $alias }}

@@ -1,0 +1,26 @@
+{
+  "title": "acme@it's $(echo injected).pem",
+  "category": "SECURE_NOTE",
+  "fields": [
+    {
+      "id": "pem_host_alias",
+      "label": "pem host alias",
+      "value": "quoted-server"
+    },
+    {
+      "id": "pem_host",
+      "label": "pem host",
+      "value": "192.0.2.12"
+    },
+    {
+      "id": "pem_user",
+      "label": "pem user",
+      "value": "deploy"
+    },
+    {
+      "id": "notesPlain",
+      "label": "notesPlain",
+      "value": "```\nfixture-pem-placeholder\n```"
+    }
+  ]
+}

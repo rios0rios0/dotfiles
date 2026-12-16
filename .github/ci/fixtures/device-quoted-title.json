@@ -1,0 +1,12 @@
+{
+  "id": "mock-device-quoted-title-id",
+  "title": "Device: quoted-title",
+  "fields": [
+    {
+      "id": "notesPlain",
+      "type": "STRING",
+      "label": "notesPlain",
+      "value": "pem:acme@it's $(echo injected).pem"
+    }
+  ]
+}

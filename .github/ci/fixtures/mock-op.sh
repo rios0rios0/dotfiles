@@ -59,6 +59,21 @@ case "$CMD" in
                         # `<context>@<key name>.pem`, one with the extension in capitals
                         cat "$FIXTURES_DIR/device-standard-titles.json"
                         ;;
+                    "Device: quoted-title")
+                        # A device whose one PEM host's title holds a single quote and a command
+                        # substitution, which each writer must take as the file's name, never as code
+                        cat "$FIXTURES_DIR/device-quoted-title.json"
+                        ;;
+                    "Device: unusable-pems")
+                        # A device whose PEM hosts no writer can save: an item whose notes hold
+                        # an empty code block, a title naming a subfolder, and a key holding the
+                        # line that ends the Android writer's here-document
+                        cat "$FIXTURES_DIR/device-unusable-pems.json"
+                        ;;
+                    "acme@it's \$(echo injected).pem") cat "$FIXTURES_DIR/pem-item-quoted.json" ;;
+                    "acme@empty.pem") cat "$FIXTURES_DIR/pem-item-no-key.json" ;;
+                    "acme@sub/dir.pem") cat "$FIXTURES_DIR/pem-item-slash.json" ;;
+                    "acme@end-line.pem") cat "$FIXTURES_DIR/pem-item-end-line.json" ;;
                     "mine@registry.example.test.docker") cat "$FIXTURES_DIR/docker-item-standard.json" ;;
                     "registry.bare.test") cat "$FIXTURES_DIR/docker-item-bare.json" ;;
                     # The items the test device's npm:, aws: and azure-sp: lines name, placeholders

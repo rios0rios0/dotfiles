@@ -1,0 +1,26 @@
+{
+  "title": "acme@end-line.pem",
+  "category": "SECURE_NOTE",
+  "fields": [
+    {
+      "id": "pem_host_alias",
+      "label": "pem host alias",
+      "value": "end-line-server"
+    },
+    {
+      "id": "pem_host",
+      "label": "pem host",
+      "value": "192.0.2.15"
+    },
+    {
+      "id": "pem_user",
+      "label": "pem user",
+      "value": "deploy"
+    },
+    {
+      "id": "notesPlain",
+      "label": "notesPlain",
+      "value": "```\nfixture-pem-placeholder\nCHEZMOI_PEM_KEY_END\nfixture-pem-placeholder\n```"
+    }
+  ]
+}
