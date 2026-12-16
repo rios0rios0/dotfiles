@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the fresh-machine guide naming aisync `1.7.0` as what Android''s aifiles hook needs: the floor is `2.2.0` on both platforms, the first release that reads the post-quantum key aifiles is encrypted to'
+time: '2026-12-16T22:30:03.438948451Z'
