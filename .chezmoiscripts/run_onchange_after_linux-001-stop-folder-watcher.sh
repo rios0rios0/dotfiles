@@ -2,11 +2,11 @@
 
 # Stops the retired folder watcher on a machine that still runs one. The watcher
 # (dot_scripts/executable_linux-toolbox-watch-compress-folders.sh) and its launcher were removed
-# in PR #276, and `.chezmoiremove` deletes the deployed script, but a copy already started with
+# on 2026-10-28, and `.chezmoiremove` deletes the deployed script, but a copy already started with
 # `nohup` from a long-lived interactive shell keeps running: its `inotifywait` loop re-runs
 # `chezmoi add --encrypt` on every change under ~/.john, ~/.kube/config-files and ~/.sqlmap,
-# which puts the very files that PR back into the chezmoi source. The deleted first-apply
-# extractor used to kill it (its line 49); this does the same, once.
+# which puts the very files that stopped syncing then back into the chezmoi source. The deleted
+# first-apply extractor used to kill it; this does the same, once.
 #
 # run_onchange_: keyed on this file's content, so it fires on the apply that introduces it and
 # not again. A machine with no watcher running is a silent no-op.

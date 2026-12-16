@@ -12,7 +12,7 @@ chezmoi's declarative model covers the *contents* of files it manages. It does n
 cover the *existence* of things it once created, and it has no concept of packages
 at all. Two distinct gaps follow from that.
 
-Deleting `install_cursor_cli()` from the dependency installer in commit `601cbeb`
+Deleting `install_cursor_cli()` from the dependency installer on 2026-07-21
 stopped new machines from getting Cursor. It did nothing to the machines that had
 already run it — a month later `cursor-agent` and `gemini` were still installed and
 still on `PATH`. The same applies to files: deleting `dot_cursor/` from the source
@@ -49,7 +49,7 @@ install. Each entry pairs a **removal strategy** with a **target**:
 
 ```bash
 TOMBSTONES=(
-    # Gemini CLI and Cursor CLI -- removed in 601cbeb (2026-07-21)
+    # Gemini CLI and Cursor CLI -- removed on 2026-07-21, no longer needed
     "npm_global:@google/gemini-cli"
     "path:$HOME/.local/bin/cursor-agent"
     "path:$HOME/.local/share/cursor-agent"
@@ -84,11 +84,11 @@ list changes and skips them otherwise.
    script for every platform that installed it, with the strategy that undoes how
    it was installed.
 3. **Add any leftover config directory** to `.chezmoiremove`.
-4. Reference the pull request that removed it in a comment (`removed in #209`) so
+4. Reference the pull request that removed it in a comment (`removed in #<N>`) so
    the entry can be retired later. A commit hash is only safe once it is on
    `main`: rebasing the feature branch before merge rewrites it, which is how the
-   `keychain` entries came to cite `9b19f46`, a commit `main` never had, instead
-   of `bec4050`.
+   `keychain` entries once came to cite a commit `main` never had instead of the
+   one it got.
 5. Add a changelog fragment — `CHANGELOG.md` is generated from them and never
    edited by hand:
    ```bash

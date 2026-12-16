@@ -18,7 +18,7 @@ set -euo pipefail
 # converged (a commit hash from the feature branch changes when the branch is
 # rebased before merge).
 TOMBSTONES=(
-    # pyright and typescript-language-server in NVM's tree -- moved in #301 (2026-11-21) to
+    # pyright and typescript-language-server in NVM's tree -- moved on 2026-11-21 to
     # ~/.local/share/claude-lsp, linked from ~/.local/bin, after NVM's switch from v24 to v26 left
     # them in v24's tree. `.zshenv` puts NVM's bin ahead of ~/.local/bin, so a copy left in the
     # current Node's tree would shadow the pinned link in a shell that reads no `.zshrc`; older
@@ -27,14 +27,14 @@ TOMBSTONES=(
     "npm_global:pyright"
     "npm_global:typescript-language-server"
 
-    # zsh-histdb -- replaced in #273 (2026-10-27) by Atuin, which syncs the shell history through
+    # zsh-histdb -- replaced on 2026-10-27 by Atuin, which syncs the shell history through
     # the tailnet server in .chezmoidata/atuin.yaml. zinit's checkout of the plugin, and the link into
     # Oh My Zsh's custom plugins that .zshrc made. ~/.histdb is deliberately NOT listed: it is the
     # history itself, which Atuin imported (.docs/atuin-sync.md) and which stays as a fallback.
     "path:$HOME/.local/share/zinit/plugins/larkery---zsh-histdb"
     "path:$HOME/.oh-my-zsh/custom/plugins/zsh-histdb"
 
-    # Claude Code's npm package -- replaced in #269 (2026-10-27) by Anthropic's native build,
+    # Claude Code's npm package -- replaced on 2026-10-27 by Anthropic's native build,
     # which `install_claude_cli` puts behind ~/.local/bin/claude and which updates itself. npm 12
     # blocks the postinstall that copies the native binary over the package's placeholder, so the
     # npm `claude` would turn into a stub at its next update. The installer runs before this and
@@ -42,12 +42,12 @@ TOMBSTONES=(
     "npm_global:@anthropic-ai/claude-code"
 
     # Kali's apt `yq`, kislyuk's Python wrapper around jq (with its `xq` and `tomlq`) -- replaced
-    # in #260 (2026-10-27) by mikefarah's yq, which `install_yq` puts in ~/.local/bin. The apt
+    # on 2026-10-27 by mikefarah's yq, which `install_yq` puts in ~/.local/bin. The apt
     # one has no `eval`, so `make lint-syntax` failed on every YAML file. Nothing depends on it.
     "apt:yq"
 
-    # The GitHub Copilot, Codex and official OpenCode CLIs, and claude-omni -- removed in #260
-    # (2026-10-27). ocode, the fork build, replaces `opencode`, and ~/.opencode held nothing
+    # The GitHub Copilot, Codex and official OpenCode CLIs, and claude-omni -- unused, removed on
+    # 2026-10-27. ocode, the fork build, replaces `opencode`, and ~/.opencode held nothing
     # but its binary and the `opencode2` shim. The Copilot installer extracted one binary into
     # ~/.local/bin. ~/.claude-omni was claude-omni's profile: its transcripts, task audits,
     # GPU locks and saved /model choice. ~/.codex and ~/.copilot are deliberately NOT listed:
@@ -57,7 +57,7 @@ TOMBSTONES=(
     "path:$HOME/.opencode"
     "path:$HOME/.claude-omni"
 {{ if $wsl }}
-    # Tailscale's Linux client, on WSL only: Windows' client replaced it in #229, and
+    # Tailscale's Linux client, on WSL only: Windows' client replaced it on 2026-10-15, and
     # Tailscale's WSL guide says a client inside WSL breaks WSL's traffic through the
     # Windows one. Bare metal keeps tailscaled. Root owns what this leaves behind --
     # the apt source and its keyring, and /var/lib/tailscale, which a purge removes:
@@ -73,7 +73,7 @@ TOMBSTONES=(
     "path:$HOME/.local/lib/oracle-cli"
     "path:$HOME/.local/bin/oci-cli-scripts"
 
-    # Gemini CLI and Cursor CLI -- removed in 601cbeb (2026-07-21)
+    # Gemini CLI and Cursor CLI -- removed on 2026-07-21, no longer needed
     "npm_global:@google/gemini-cli"
     "path:$HOME/.local/bin/cursor-agent"
     "path:$HOME/.local/share/cursor-agent"

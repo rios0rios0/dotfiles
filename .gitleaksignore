@@ -6,7 +6,6 @@
 #
 # The history restarted on 2026-12-16 from one commit, 6a32f12, which adds every
 # file whole: a finding in it names that commit and the line in the file. The
-# entries written before then named commits that only the private archives hold
-# (see "History Before 2026-12-16" in AGENTS.md), for strings the new root no
-# longer holds, so they went: the last two, for 80f389e, suppressed the two
+# entries written before then named commits from before the restart, for strings
+# the new root no longer holds, so they went: the last two suppressed the two
 # export-key test strings that the chezmoi key's retirement (2026-12-15) removed.
