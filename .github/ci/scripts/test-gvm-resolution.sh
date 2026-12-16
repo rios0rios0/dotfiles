@@ -356,10 +356,12 @@ run_case "unsets an inherited GOROOT that names another version than the newest"
 # given a machine without gvm and a GOROOT set by someone else
 new_home
 mkdir -p "$HOME_DIR/elsewhere"
-# when / then the block touches nothing
-run_case "leaves GOROOT and PATH alone on a machine without gvm" \
-    "go=none root=~/elsewhere gopath=unset build=n/a" \
-    "$(resolve "$HOME_DIR" GOROOT="$HOME_DIR/elsewhere")"
+# when / then the block touches nothing: PATH, GOROOT and GOPATH stay as inherited (compared as
+# such, since the host may have a Go of its own on SYSTEM_PATH -- CI's runner does)
+run_case "leaves PATH, GOROOT and GOPATH alone on a machine without gvm" \
+    "PATH=$SYSTEM_PATH GOROOT=$HOME_DIR/elsewhere GOPATH=unset" \
+    "$(env -i HOME="$HOME_DIR" PATH="$SYSTEM_PATH" GOROOT="$HOME_DIR/elsewhere" "$ZSH_BIN" -f -c \
+        "source '$SANDBOX/gvm.zsh'; print -r -- \"PATH=\$PATH GOROOT=\${GOROOT-unset} GOPATH=\${GOPATH-unset}\"")"
 
 # given an interactive shell, where ~/.zshrc loads gvm after this block
 new_home
