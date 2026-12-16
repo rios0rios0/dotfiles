@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the Windows PEM keys no SSH host could use: the SSH config''s `IdentityFile` added `.pem` to every item title while `run_after_windows-002-create-ssh-pems.ps1.tmpl` saved each key under its bare title, so a host whose item had a standard `<context>@<key name>.pem` title named `<title>.pem.pem`, and every other host a file nothing wrote. Both now take the file name from `.chezmoitemplates/lib-pem-file-name.tmpl`, the title with `.pem` added only when it does not already end in it, in any case, and the writer deletes the copy it used to save under a bare title when that holds the same key, keeping one that differs, with a warning'
+time: '2026-12-16T15:50:37.624415658Z'

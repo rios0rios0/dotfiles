@@ -171,7 +171,7 @@ On Android the tool wrappers **must** be `run_once_before` scripts (not chezmoi-
 - `run_after_linux-004-install-ggshield-hook.sh` — (re)generates the ggshield global pre-commit hook script; idempotent
 - `run_after_linux-005-install-jetbrains-themes.sh` — fans staged JetBrains themes into detected IDE config directories
 - `run_after_windows-001-create-ssh-public-keys.ps1.tmpl` — creates SSH public key files from 1Password (device note, `ssh:` entries)
-- `run_after_windows-002-create-ssh-pems.ps1.tmpl` — creates SSH PEM files on Windows (device note, `pem:` entries)
+- `run_after_windows-002-create-ssh-pems.ps1.tmpl` — creates SSH PEM files on Windows (device note, `pem:` entries), each at `~\.ssh\<item title>`, with `.pem` added only when the title does not already end in it, the file the SSH config's `IdentityFile` names: both read the rule from `.chezmoitemplates/lib-pem-file-name.tmpl`. Where it adds `.pem`, it deletes the copy an earlier revision saved under the bare title when that holds the same key, and keeps one that differs, with a warning
 - `run_after_windows-003-copy-app-data-files.ps1.tmpl` — copies files from `AppData/` in the repo to `~\AppData\` on Windows (directory names use `+` as wildcard for version-specific paths)
 - `run_after_windows-004-add-powershell-to-path.ps1` — adds PowerShell 7's folder to the user's `PATH` (`HKCU`, no elevation) when no folder on the machine's or the user's `PATH` holds `pwsh.exe`, which Windows Terminal's PowerShell profile starts by name; every apply (see "PowerShell 7 on PATH" in `AGENTS.md`)
 - `run_after_android-001-create-ssh-keys.sh.tmpl` — creates SSH private/public key files from 1Password (device note, `ssh:` entries)

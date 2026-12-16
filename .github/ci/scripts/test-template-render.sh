@@ -160,6 +160,49 @@ for script in run_after_windows-001-create-ssh-public-keys.ps1.tmpl run_after_wi
     fi
 done
 
+# The PEM writer saves each key under the name the SSH config's IdentityFile gives it: the title,
+# with `.pem` added only when the title lacks it. Beside a key it added the extension to, it looks
+# for the copy an earlier revision saved under the bare title, and deletes that only when it holds
+# the same key; a title that ends in `.pem` already, in any case, gets neither. The test device's
+# titles lack it, and the standard-titles device's end in it. `make test ONLY=ssh-config` runs the
+# writer itself, under pwsh.
+pem_writer="$REPO_ROOT/.chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl"
+declare -A PEM_SAVED=(
+    [testdevice]='Second PEM Key.pem|Test PEM Key.pem'
+    [standard-titles]='acme@bastion.PEM|acme@deploy.pem'
+)
+declare -A PEM_OLD_COPIES=(
+    [testdevice]='Second PEM Key|Test PEM Key'
+    [standard-titles]=''
+)
+for device in testdevice standard-titles; do
+    # given the device note's PEM entries
+    # when
+    if ! output=$(chezmoi execute-template --config="$TMPDIR/chezmoi.yaml" \
+        --override-data "{\"deviceName\": \"$device\", \"chezmoi\": {\"os\": \"windows\"}}" \
+        < "$pem_writer" 2>/dev/null); then
+        echo "[test-template-render] FAIL: the PEM writer for $device (execution failed)" >&2
+        EXIT_CODE=1
+        continue
+    fi
+
+    # then each key is saved under its file name, an old copy is looked for only under a bare
+    # title, and each one found is compared with the key before it is deleted
+    saved=$(awk -F"'" '/^\$privateKeyFilePath = Join-Path / { print $2 }' <<<"$output" | sort | paste -sd'|' -)
+    old_copies=$(awk -F"'" '/^\$legacyFilePath = Join-Path / { print $2 }' <<<"$output" | sort | paste -sd'|' -)
+    found=$(grep -c '^\$legacyFilePath = Join-Path ' <<<"$output" || true)
+    compared=$(grep -c '(Get-FileHash -LiteralPath \$legacyFilePath).Hash -eq (Get-FileHash -LiteralPath \$privateKeyFilePath).Hash' <<<"$output" || true)
+    deleted=$(grep -c '^ *Remove-Item -LiteralPath \$legacyFilePath -Force$' <<<"$output" || true)
+    doubled=$(grep -ciF '.pem.pem' <<<"$output" || true)
+    if [[ "$saved" == "${PEM_SAVED[$device]}" ]] && [[ "$old_copies" == "${PEM_OLD_COPIES[$device]}" ]] &&
+        [[ "$compared" == "$found" ]] && [[ "$deleted" == "$found" ]] && [[ "$doubled" == "0" ]]; then
+        echo "[test-template-render] PASS: the PEM writer for $device saves '$saved' and looks for old copies at '${old_copies:-nowhere}'" >&2
+    else
+        echo "[test-template-render] FAIL: the PEM writer for $device saves '$saved', not '${PEM_SAVED[$device]}', looks for old copies at '$old_copies', not '${PEM_OLD_COPIES[$device]}', compares $compared and deletes $deleted of $found, and names $doubled files with the extension twice" >&2
+        EXIT_CODE=1
+    fi
+done
+
 # The Windows installer differs by one line between the device the UPS is cabled to and any
 # other: only that device installs PowerPanel Business, and every device ends on Armoury Crate,
 # whose service goes on installing after the script's other installers have finished.

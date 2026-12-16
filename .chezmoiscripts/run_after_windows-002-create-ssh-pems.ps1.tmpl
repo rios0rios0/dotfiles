@@ -16,6 +16,10 @@ if (-Not (Test-Path -Path $sshFolderPath)) {
     {{- $deviceNotes = .value -}}
   {{- end -}}
 {{- end -}}
+{{- /* Each name reaches PowerShell as a single-quoted literal, where nothing in a title expands. */ -}}
+{{- /* Such a literal ends at any of PowerShell's five single quotes, ' and U+2018 to U+201B, which */ -}}
+{{- /* a phone's smart punctuation puts into a title, and two in a row are one: each is doubled. */ -}}
+{{- $singleQuotes := `['\x{2018}-\x{201B}]` -}}
 {{- range splitList "\n" $deviceNotes }}
 {{-      $entry := . | trim -}}
 {{-      if ne $entry "" }}
@@ -26,10 +30,11 @@ if (-Not (Test-Path -Path $sshFolderPath)) {
 {{-        if eq $type "pem" }}
 {{-        $item := onepassword $name "Private" $op.account -}}
 {{-        $pemName := $item.title | trim -}}
-{{-        warnf "[windows-pem-keys] creating PEM key for \"%s\"" $pemName }}
+{{- /* The file the SSH config's IdentityFile names: the title, `.pem` added only when it lacks it. */ -}}
+{{-        $pemFile := includeTemplate "lib-pem-file-name.tmpl" $pemName | trim -}}
+{{-        warnf "[windows-pem-keys] creating PEM key file \"%s\"" $pemFile }}
 
 # read the PEM private key from 1Password
-$pemName = "{{ $pemName }}"
 {{- $f := dict -}}
 {{- range $item.fields -}}
   {{- if hasKey . "value" -}}
@@ -38,10 +43,26 @@ $pemName = "{{ $pemName }}"
 {{- end }}
 $pemPrivateKey = "{{ trimAll "`" (index $f "notesPlain") }}"
 
-# create the private key file
-$privateKeyFilePath = "$sshFolderPath\$pemName"
-Write-Output "Creating private key file: `"$privateKeyFilePath`"..."
-Set-Content -Path $privateKeyFilePath -Value $pemPrivateKey -Force
+# create the private key file, under the name the SSH config's IdentityFile gives it
+$privateKeyFilePath = Join-Path -Path $sshFolderPath -ChildPath '{{ regexReplaceAll $singleQuotes $pemFile "${0}${0}" }}'
+Write-Host "[windows-pem-keys] creating `"$privateKeyFilePath`""
+Set-Content -LiteralPath $privateKeyFilePath -Value $pemPrivateKey -Force
+
+{{-        if ne $pemFile $pemName }}
+
+# an earlier revision wrote this key under its bare title, which no IdentityFile names: delete
+# that copy when it holds the key just written, and keep anything else there, with a warning
+$legacyFilePath = Join-Path -Path $sshFolderPath -ChildPath '{{ regexReplaceAll $singleQuotes $pemName "${0}${0}" }}'
+if ((Test-Path -LiteralPath $legacyFilePath -PathType Leaf) -and (Test-Path -LiteralPath $privateKeyFilePath -PathType Leaf)) {
+    if ((Get-FileHash -LiteralPath $legacyFilePath).Hash -eq (Get-FileHash -LiteralPath $privateKeyFilePath).Hash) {
+        Remove-Item -LiteralPath $legacyFilePath -Force
+        Write-Host "[windows-pem-keys] deleted `"$legacyFilePath`", the copy an earlier revision wrote"
+    } else {
+        Write-Host "[windows-pem-keys] WARN: kept `"$legacyFilePath`", which differs from `"$privateKeyFilePath`": delete it by hand once nothing needs it"
+    }
+}
+
+{{-        end }}
 
 {{-        end -}}
 {{-      end -}}

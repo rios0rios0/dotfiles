@@ -86,7 +86,7 @@ that way:
 
 | Test (`make test ONLY=<name>`) | What it covers |
 |---|---|
-| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files; a Docker registry named by its item's name |
+| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files; a Docker registry named by its item's name; the file the Windows PEM writer saves each key to, and the old copy it looks for only beside a title it added `.pem` to |
 | `chezmoiignore` | platform file inclusion logic, and what `.chezmoiremove` deletes: the retired chezmoi key, never the files chezmoi stopped managing |
 | `script-order` | script dependency ordering |
 | `kube-config-order` | the `KUBECONFIG` merge order: `~/.kube/config` first, then `~/.kube/config-files` sorted by name, in bash and zsh |
@@ -136,7 +136,7 @@ that way:
 | `powershell-path-windows` | PowerShell 7's folder on the user's PATH: nothing written while a PATH folder holds `pwsh.exe` (the Store build's alias too), the installer's folder (stable before preview, newest first) or Program Files', the user's entries, variables and kind kept, a `REG_SZ` PATH left unexpanded, each failure only warning (needs pwsh) |
 | `openssh` | post-quantum SSH: the `KexAlgorithms` removal list on the GitHub, GitLab and Bitbucket hosts and on no Azure DevOps or PEM host, what the system `ssh -G` keeps of it, the client git runs on each platform (a user folder with a space and an apostrophe through real git), the installer's state line, and WSL's links against stubbed `cmd.exe` and `wslpath`, which chezmoi neither manages nor removes |
 | `install-openssh-windows` | the Win32-OpenSSH install: the pinned ZIP and the signatures checked first, an install with the pinned `ssh.exe` left alone, the whole-folder swap, an install in use left whole, the rollback, each failure leaving nothing behind and stopping the apply, nothing of the ZIP's run and no service touched (needs pwsh) |
-| `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces: the PEM header and each PEM host's `Host` on lines of their own, and what the system `ssh -G` reads of the file: each PEM host's hostname, user and key, and a key path with a space whole |
+| `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces, and two PEM hosts with standard titles, one ending in `.PEM`: the PEM header and each PEM host's `Host` on lines of their own, no key with the extension twice, and what the system `ssh -G` reads of the file: each PEM host's hostname, user and key, and a key path with a space whole; the Windows PEM writer in a sandbox home (under pwsh, which a workstation without it skips and CI fails): the files the config names and no other, and the copy saved under a bare title deleted when it holds the same key, kept, with a warning, when it differs |
 | `home-agents` | the home guide (~/AGENTS.md): each platform's guide, its own writer, the writers in a sandbox home (Windows' under pwsh, skipped without it), no ~/CLAUDE.md |
 | `git-identities` | each workspace's git identity and the key its remotes on a provider's own SSH host connect through: the identities and workspaces read from the device note, the unusable ones skipped, the includes per platform (none on Windows, no rewrites on bare-metal Linux), the rewrites in step with the SSH config's hosts, the writers in a sandbox home, and real commits and remotes inside, between and outside nested workspaces, a clone included |
 
@@ -199,7 +199,7 @@ Platform-specific scripts in `.chezmoiscripts/` are prefixed: `linux-*`, `window
 - **`dot_zshrc.tmpl`** — Shell config: ZINIT plugins, version managers (GVM/NVM/Pyenv/SDKMAN/Cargo), Docker aliases, Kubernetes tools
 - **`dot_zshenv.tmpl`** — PATH setup for version managers (critical for IDE integration)
 - **`.chezmoiignore`** — Platform-conditional file exclusion rules
-- **`.chezmoitemplates/`** — Shared template fragments (shared install functions, font installer, dependency removal, the Sentry CLI version floor, MCP server merge logic, username, the home `AGENTS.md`, the items a device note lists)
+- **`.chezmoitemplates/`** — Shared template fragments (shared install functions, font installer, dependency removal, the Sentry CLI version floor, MCP server merge logic, username, the home `AGENTS.md`, the items a device note lists, a PEM key's file name)
 - **`AGENTS.md`** — This file, for agents working on the repository; never deployed. `~/AGENTS.md` on each machine is another file, the home guide, which OpenCode and Claude Code both read (see "The Home AGENTS.md")
 
 ## Template Variables
@@ -267,8 +267,14 @@ instead, since each device holds SSH keys of its own and a GPG key signs as one 
 
 A name never reaches the repository (see "No Ciphertext in the Repository", 5), so every example
 here is generic, but it does reach the machine: an SSH key's name becomes the file
-`~/.ssh/<name>.pub`, a PEM key's a file in `~/.ssh` too, and every name shows in the apply's
-messages. The templates still take any
+`~/.ssh/<name>.pub`, and a PEM key's the file the Windows writer saves it to, `~/.ssh/<name>`,
+with `.pem` added only when the name does not already end in it, in any case -- a name of the
+standard shape is the file name as it is. `.chezmoitemplates/lib-pem-file-name.tmpl` holds that
+rule, and the SSH config's `IdentityFile` and the writer both read it, so the two cannot disagree,
+as they did when the config added `.pem` to every name and the writer to none. Where the writer
+adds it, it deletes the copy an earlier revision saved under the bare name when that holds the
+same key, and keeps one that differs, with a warning. Every name shows in the apply's messages
+too. The templates still take any
 name, spaces included -- `make test ONLY=ssh-config` keeps SSH keys and PEM hosts named that way --
 and a Docker item without a `registry name` takes its registry from its name: the host in a
 `<context>@<host>.docker` name, or the whole name otherwise. Docker Hub is the exception: the

@@ -1,0 +1,26 @@
+{
+  "title": "acme@bastion.PEM",
+  "category": "SECURE_NOTE",
+  "fields": [
+    {
+      "id": "pem_host_alias",
+      "label": "pem host alias",
+      "value": "bastion-server"
+    },
+    {
+      "id": "pem_host",
+      "label": "pem host",
+      "value": "192.0.2.11"
+    },
+    {
+      "id": "pem_user",
+      "label": "pem user",
+      "value": "admin"
+    },
+    {
+      "id": "notesPlain",
+      "label": "notesPlain",
+      "value": "```\nfixture-pem-placeholder\n```"
+    }
+  ]
+}
