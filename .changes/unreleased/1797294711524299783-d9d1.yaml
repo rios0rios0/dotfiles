@@ -1,0 +1,3 @@
+kind: 'Added'
+body: 'added the keys a rotation replaced to `omniroute-restore` and `secrets-restore`, which now try every `<key>.old-*` beside the backup key, so an archive written before a rotation still restores, and name the replaced item in 1Password when no key here opens it'
+time: '2026-12-15T00:31:51.524217075Z'

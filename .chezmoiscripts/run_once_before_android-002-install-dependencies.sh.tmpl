@@ -1,0 +1,781 @@
+#!{{ lookPath "bash" }}
+
+# init storage capabilities
+termux-setup-storage
+
+# pick a package mirror before refreshing the lists — the default mirror is regularly
+# unreachable or stale, which makes every `apt` call below fail (interactive dialog)
+termux-change-repo
+
+# update the package list
+apt update
+
+# =========================================================================================================
+# Requirements for this repository to work properly
+requirements=(
+    "git"
+    "curl"
+    "zip"               # required for SDKMan
+    "unzip"             # required for SDKMan
+    "age"               # required for Chezmoi (decrypt files with SSH)
+    "eza"               # it's for "ls" highlighting (https://github.com/eza-community/eza)
+    "sqlite"            # it's for querying SQLite databases, such as the zsh-histdb history Atuin imports once
+    "vim"               # needed for some operations
+    "neovim"            # preferred editor
+    # NOTE: no `binutils` package on Termux. `clang` already pulls in `lld` (provides `ld.lld`)
+    # and `llvm` (provides `llvm-ar`/`llvm-nm`/`llvm-strip`). Termux's clang defaults to
+    # `-fuse-ld=lld`, so native pip wheels (Azure CLI's cryptography/cffi) build without GNU binutils.
+    # Do NOT add `binutils` or `binutils-is-llvm` — both conflict with the installed lld/llvm.
+    "bison"             # needed for GVM
+    "make"              # required for many things and GVM
+    "wget"              # required by 1Password CLI
+    "zsh"               # preferred shell
+    "ncurses-utils"     # needed for many packages (like GVM)
+    "proot"             # needed to run binaries with Termux DNS
+    "proot-distro"      # needed to control proot capabilities selecting a distro
+    "clang"             # required to build termux-etc-redirect
+    "cmake"             # required to build AWS CLI's `awscrt` C extension from source
+    "file"              # it's for determining file types
+    "patchelf"          # required by the claude wrapper to set PT_INTERP on auto-updated musl binaries
+)
+apt install --no-install-recommends --yes "${requirements[@]}"
+# =========================================================================================================
+# Hardware
+hardware=(
+    "htop"          # it's for monitoring system resources
+    "screenfetch"   # it's for displaying system information
+)
+apt install --no-install-recommends --yes "${hardware[@]}"
+# =========================================================================================================
+# Utilities
+utilities=(
+    #"imagemagick"       # it's for image manipulation (convert, identify, etc.) TODO: better to use on Windows?
+    "jq"                # it's for parsing JSON
+    "yq"                # it's for parsing YAML
+    "bat"               # it's for cat with syntax highlighting (https://github.com/sharkdp/bat)
+    "ripgrep"           # it's for recursively searching files with regex (https://github.com/BurntSushi/ripgrep)
+    "silversearcher-ag" # it's for searching files (https://github.com/ggreer/the_silver_searcher)
+    "inotify-tools"     # it's for watching file changes ("inotifywait")
+    "dos2unix"          # it's for converting text files between Unix and DOS formats
+    "expect"            # it's for automating interactive applications (used in some scripts)
+    #"aria2c"            # cURL alternative with many features (TODO: not found on Termux default repositories)
+    "which"             # it performs command lookups
+    "mlocate"           # it performs file searches (locate and updatedb)
+    "openssh"           # used to clone Git repositories and also authentication
+    "netcat-openbsd"    # provides `nc` (Termux ships no default), required by SSH `ProxyCommand` blocks in `dot_ssh/config.tmpl`
+    "parallel"          # it runs many threads of a command at the same time
+    "rsync"             # provides file sync function
+    "rclone"            # it's for syncing files with cloud storage (OneDrive, Google Drive, S3, etc.)
+    "dnsutils"          # provides "nslookup" function
+    "tmux"              # terminal multiplexer for managing multiple sessions under one process tree
+    "atuin"             # it's for the shell history, synced through the tailnet server in .chezmoidata/atuin.yaml (https://github.com/atuinsh/atuin)
+    "shellcheck"        # it's for static analysis of shell scripts (used by `make lint`)
+    "postgresql"        # provides the `psql` client (Termux ships server + client in one package)
+    "ruff"              # https://docs.astral.sh/ruff/ — Termux ships the upstream Rust binary as a native `aarch64` apt package, so we use it directly instead of going through `pipx` (no Python venv, no pipx-metadata fragility, faster, Termux-maintained)
+)
+apt install --no-install-recommends --yes "${utilities[@]}"
+# =========================================================================================================
+# Languages
+languages=(
+    "golang"        # issue described on line 261
+    "rust"          # needed to compile Azure CLI
+    "nodejs"        # issue described on line 261
+    "python"        # issue described on line 261
+    "python-pip"    # issue described on line 261
+    "dart"          # Termux's own Dart SDK, built from source for aarch64: what `dart format` and
+                    # the i18n generator of a Flutter project run on, whether or not the Flutter
+                    # SDK below installs. Flutter's bundled `dart` takes precedence through
+                    # ~/.local/bin once it is verified working (see `install_flutter`).
+)
+apt install --no-install-recommends --yes "${languages[@]}"
+# =========================================================================================================
+# =========================================================================================================
+{{ template "lib-install-deps.sh" }}
+
+# Sync a clone to its origin's default branch.
+# `git pull --rebase` fails when the working branch has no upstream tracking
+# (e.g., the local clone is parked on a feature branch from previous work),
+# producing "There is no tracking information for the current branch".
+# Detect HEAD via `origin/HEAD`, check it out, then rebase against the remote.
+sync_repo_to_default() {
+    local repoPath="$1"
+
+    (
+        cd "$repoPath" || return 1
+
+        # Refuse to proceed if the directory exists but isn't actually a git
+        # working tree (e.g., a stale `~/Development/<owner>/<repo>` left over
+        # from a botched clone). Without this guard, `git fetch` below would
+        # fail, the WARN branch would treat it as a transient network issue,
+        # and the caller would happily run `make install` against a non-repo.
+        if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+            echo "[sync-repo] ERROR: $repoPath is not a git working tree" >&2
+            return 1
+        fi
+
+        # Network failures (offline Termux, captive portal, …) are non-fatal:
+        # we keep going against the local state so the caller can still build
+        # a previously-cloned tree. The non-git case above is the one that
+        # must hard-fail.
+        if ! git fetch --all --prune; then
+            echo "[sync-repo] WARN: git fetch failed in $repoPath; continuing with local state" >&2
+            return 0
+        fi
+
+        local defaultBranch
+        defaultBranch="$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')"
+        if [ -z "$defaultBranch" ]; then
+            git remote set-head origin --auto >/dev/null 2>&1 || true
+            defaultBranch="$(git symbolic-ref --quiet refs/remotes/origin/HEAD 2>/dev/null | sed 's@^refs/remotes/origin/@@')"
+        fi
+        if [ -z "$defaultBranch" ]; then
+            defaultBranch="main"
+        fi
+
+        if ! git checkout "$defaultBranch"; then
+            echo "[sync-repo] WARN: failed to checkout $defaultBranch in $repoPath; skipping rebase" >&2
+            return 0
+        fi
+        git pull --rebase origin "$defaultBranch"
+    )
+}
+
+# Install a Go-based tool by cloning its repo and running `make install` with
+# Termux's native `golang` (apt) toolchain.
+#
+# Why source-build instead of fetching the upstream `install.sh` / release
+# tarball on Android: pre-built `linux-arm64` Go binaries are produced with
+# `GOOS=linux`, so at runtime they:
+#   1. Open Linux paths that don't exist under Termux's bionic layout —
+#      `/etc/resolv.conf`, `/etc/hosts`, `/etc/ssl/certs/...`, `/etc/passwd`
+#      (the last for `os/user.Current()`).
+#   2. Issue the `faccessat2(439)` syscall, which Android's seccomp policy
+#      blocks with `SIGSYS` ("bad system call").
+# Running them at all therefore requires wrapping every entrypoint with
+# `termux-etc-seccomp` (the LD_PRELOAD shim that redirects `/etc/*` to
+# `$PREFIX/etc/*` and suppresses `SIGSYS`). Building locally with the Termux
+# `golang` package produces `GOOS=android` binaries that already use bionic's
+# `getaddrinfo`, the Termux file paths, and avoid the blocked syscalls — so
+# they run unwrapped just like `aisync` always has. Same reasoning is encoded
+# in `install_gvm`'s comment block above.
+#
+# All four of our Go tools (`terra`, `dev-toolkit`, `aisync`, `autobump`) ship a
+# `make install` target, so a single helper covers them.
+#
+# Args:
+#   $1 — repository HTTPS URL (e.g. https://github.com/rios0rios0/terra.git)
+#   $2 — installed binary name (used both as the "already installed?" sentinel
+#        and as the friendly log prefix)
+install_go_tool_from_source() {
+    local repoUrl="$1"
+    local binaryName="$2"
+
+    if command_exists "$binaryName" || [ -x "$HOME/.local/bin/$binaryName" ]; then
+        echo "[$binaryName] already installed, skipping" >&2
+        return 0
+    fi
+
+    if ! command_exists go; then
+        echo "[$binaryName] ERROR: go is not available; the 'golang' Termux package must be installed first" >&2
+        return 1
+    fi
+
+    # Mirror the existing repo layout (e.g. ~/Development/github.com/owner/repo)
+    # so manual `cd` paths and earlier ad-hoc clones keep working.
+    local relPath
+    relPath="$(echo "$repoUrl" | sed -E 's@^https?://@@; s@\.git$@@')"
+    local sourcePath="$HOME/Development/$relPath"
+
+    mkdir -p "$(dirname "$sourcePath")"
+    if [ ! -d "$sourcePath" ]; then
+        git clone "$repoUrl" "$sourcePath"
+    fi
+    if ! sync_repo_to_default "$sourcePath"; then
+        echo "[$binaryName] ERROR: failed to sync $sourcePath to its default branch; aborting build" >&2
+        return 1
+    fi
+
+    (cd "$sourcePath" && make install)
+}
+
+# GVM is intentionally SKIPPED on Android/Termux.
+# GVM installs standard linux/arm64 Go builds that use the faccessat2 syscall (439),
+# which is blocked by Android's seccomp filter, causing "SIGSYS: bad system call".
+# The Termux-native Go package (apt install golang) builds with GOOS=android and
+# avoids blocked syscalls. Always use the Termux package on Android.
+#
+# https://github.com/moovweb/gvm?tab=readme-ov-file
+install_gvm() {
+    echo "GVM skipped on Android/Termux (standard Go builds crash due to seccomp; use Termux's native package)."
+}
+
+install_termux_etc_redirect() {
+  sourcePath="$HOME/Development/github.com/rios0rios0/termux-etc-redirect"
+  mkdir -p "$(dirname "$sourcePath")"
+  if [ ! -d "$sourcePath" ]; then
+      git clone https://github.com/rios0rios0/termux-etc-redirect.git "$sourcePath"
+  fi
+
+  sync_repo_to_default "$sourcePath"
+
+  # Run in a subshell to avoid changing the script's working directory
+  (
+    cd "$sourcePath" || return 1
+
+    # Build, install, and create missing config files (resolv.conf, nsswitch.conf)
+    ./scripts/install.sh
+  )
+}
+
+# github.com/rios0rios0/terra
+# https://terragrunt.gruntwork.io/docs/getting-started/install/
+# https://developer.hashicorp.com/terraform/install
+#
+# `terra update` itself fetches `terragrunt`/`terraform` as `GOOS=linux` blobs;
+# those *do* need wrapping and are handled by
+# `run_after_android-003-wrap-terra-clis.sh`. `terra` itself we build from
+# source so the launcher entrypoint stays unwrapped.
+install_terra() {
+    install_go_tool_from_source https://github.com/rios0rios0/terra.git terra
+    # On Android we build terra from source, so `terra self-update` is not
+    # appropriate — the source repo is the canonical version. `terra update`
+    # auto-answers its y/N prompts for newer terraform/terragrunt versions only
+    # through TERRA_ASSUME_YES=true: since terra 1.16.10 it skips the prompt
+    # whenever stdin is not a terminal (a pipe included), so `yes y` alone
+    # reported "Non-interactive session" and changed nothing. The pipe stays for
+    # the terra built here before that version — this function does not rebuild
+    # one that already exists at ~/.local/bin/terra, and such an older binary
+    # reads its prompt from stdin.
+    yes y | TERRA_ASSUME_YES=true terra update
+}
+
+# https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/
+install_kubectl() {
+    binPath="$HOME/.local/bin"
+    kubectlBin="$binPath/kubectl"
+
+    if [ ! -f "$kubectlBin" ]; then
+        curl -LO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/arm64/kubectl"
+        mv kubectl "$kubectlBin"
+        chmod +x "$kubectlBin"
+    else
+        echo "Kubectl is already installed."
+    fi
+}
+
+# https://github.com/pyenv/pyenv
+install_pyenv() {
+    if command_exists pip; then
+        echo "Python detected, means it was previously installed or native package installed..."
+
+        return;
+    fi
+
+    pyenvPath="$HOME/.pyenv"
+
+    if [ ! -d "$pyenvPath" ]; then
+        curl -fsSL https://pyenv.run | bash
+
+        export PATH="$PATH:$pyenvPath"
+        pyenv install 3.13:latest
+        pyenv global 3.13:latest
+
+        pip install --upgrade pip
+    else
+        echo "Pyenv is already installed."
+    fi
+}
+
+# https://github.com/rios0rios0/dev-toolkit
+install_dev_toolkit() {
+    install_go_tool_from_source https://github.com/rios0rios0/dev-toolkit.git dev
+}
+
+# https://1password.com/downloads/command-line/
+install_1password_cli() {
+    binPath="$HOME/.local/bin"
+    opBin="$binPath/op_linux_arm64"
+
+    if [ ! -f "$opBin" ]; then
+        ARCH="arm64"
+        wget "https://cache.agilebits.com/dist/1P/op2/pkg/v2.31.1/op_linux_${ARCH}_v2.31.1.zip" -O op.zip
+        unzip -d op op.zip
+        mv op/op "$opBin"
+        chmod +x "$opBin"
+        rm -rf op.zip op
+    else
+        echo "1Password CLI is already installed."
+    fi
+}
+
+# https://cli.github.com/manual/installation
+install_github_cli() {
+    binPath="$HOME/.local/bin"
+    ghBin="$binPath/gh_linux_arm64"
+
+    if [ ! -f "$ghBin" ]; then
+        GH_VERSION="2.67.0"
+        ARCH="linux_arm64"
+        wget "https://github.com/cli/cli/releases/download/v${GH_VERSION}/gh_${GH_VERSION}_${ARCH}.tar.gz" -O gh.tar.gz
+        tar -xzf gh.tar.gz
+        mv "gh_${GH_VERSION}_${ARCH}/bin/gh" "$ghBin"
+        chmod +x "$ghBin"
+        rm -rf gh.tar.gz "gh_${GH_VERSION}_${ARCH}"
+    else
+        echo "GitHub CLI is already installed."
+    fi
+}
+
+# https://golangci-lint.run/welcome/install/
+install_golangci_lint() {
+    binPath="$HOME/.local/bin"
+    golangciBin="$binPath/golangci-lint_linux_arm64"
+
+    if [ ! -f "$golangciBin" ]; then
+        GLC_VERSION="2.11.4"
+        ARCH="linux-arm64"
+
+        (
+            tmpDir="$(mktemp -d)" || {
+                echo "[golangci-lint] ERROR: failed to create temporary directory" >&2
+                exit 1
+            }
+
+            trap 'rm -rf "$tmpDir"' EXIT
+            cd "$tmpDir" || exit
+
+            wget "https://github.com/golangci/golangci-lint/releases/download/v${GLC_VERSION}/golangci-lint-${GLC_VERSION}-${ARCH}.tar.gz" -O golangci-lint.tar.gz
+            tar -xzf golangci-lint.tar.gz
+            mv "golangci-lint-${GLC_VERSION}-${ARCH}/golangci-lint" "$golangciBin"
+            chmod +x "$golangciBin"
+        )
+    else
+        echo "golangci-lint is already installed."
+    fi
+}
+
+# Flutter for Termux -- a COMMUNITY build, and the one place this installer trusts a binary that
+# Google does not publish.
+#
+# Flutter ships no Linux arm64 host SDK: the official releases manifest lists x64 only, and the
+# host artifacts the tool fetches for itself (`gen_snapshot`, `flutter_tester`, the Dart VM) have
+# no android-arm64 build, so the official tarball's tool starts and dies at its first artifact
+# download. What exists instead is mumumusuc's build tooling -- an engine and Dart VM
+# cross-compiled against bionic -- packaged as a Termux `.deb` by
+# https://github.com/GeneralKaos666/flutter-for-termux, which tracks the stable channel (3.47.5
+# was published the day upstream cut it). It is pinned to a version and a SHA-256 checked here,
+# the way `install_golangci_lint` pins its release.
+#
+# **The pin is integrity-only, and that is a recorded, accepted risk.** The project publishes no
+# signature, so the value below is the digest of the file that was downloaded and inspected here:
+# it guarantees a future apply gets these same bytes, not that these bytes are what the maintainer
+# built. What corroborates them, read from inside the package rather than from any page: the SDK
+# tree is a git checkout at 6a19cca5 (`refs/tags/3.47.5`), `bin/internal/engine.version` is
+# af7e796e161ae0bb1ff0758c71a7105418bd9ded, and the bundled Dart is 3.13.4 -- the framework
+# revision, engine revision and Dart version of Google's own 3.47.5 release, exactly.
+#
+# **Expect this pin to need bumping, because upstream REPLACES the asset under a fixed tag.** The
+# first pin here (556c39cb...) stopped matching a day later: GitHub's API reports the 3.47.5 asset
+# created at 2026-09-20T02:02Z against a release published 2026-09-19T02:47Z, and the same shape
+# holds for the two releases before it (3.47.4: published 09-12, asset 09-18; 3.47.3: published
+# 09-10, asset 09-11), where every release up to 3.47.2 had its asset within seconds of publishing.
+# The re-upload carried an IDENTICAL engine revision, framework commit and Dart version, so it is a
+# CI rebuild whose tar/xz bytes are not reproducible, not a change of content -- but the digest
+# moves regardless, and a mismatch here is therefore the expected failure mode rather than a
+# discovery. Re-run the corroboration above before bumping it; do not bump it on the download
+# alone, which proves only that GitHub served what GitHub currently holds. Nothing bounds a bad
+# bump: `dpkg` runs nothing, since the control archive carries no maintainer scripts, but this
+# function executes the payload moments later -- `bash bin/flutter --version`, then
+# `precache --web`, which fetches further artifacts -- and writes `dart`/`flutter` into
+# `~/.local/bin`, where they shadow Termux's own `dart` for every later shell. The corroboration
+# is the whole of the defence.
+#
+# What the package is, read with `dpkg-deb -I`/`-c` rather than from its README: `Package:
+# flutter`, `Architecture: aarch64`, `Pre-Depends: x11-repo`, `Depends: git which gtk3 xorgproto
+# ninja cmake clang pkg-config`, no maintainer scripts, 21,475 files under `$PREFIX/opt/flutter`.
+# The Dart VM is a bionic executable (`/system/bin/linker64`), so DNS and TLS go through
+# Android's own resolver and no termux-etc wrapper is needed. `bin/cache` ships the
+# `linux-arm64` engine -- `flutter_tester` and `gen_snapshot` included -- and the Dart SDK, and
+# NOT the web SDK, which `precache --web` fetches from Google keyed on the engine hash.
+#
+# NOT verified on a device by the change that added it: there was no Termux to run it on. The
+# hard check is that the SDK answers `flutter --version`; `precache --web` is reported and not
+# fatal, because an artifact the custom engine cannot fetch would otherwise fail every apply
+# forever. Termux's own `dart` package (in `languages`) is the guaranteed baseline underneath.
+install_flutter() {
+    local version="3.47.5"
+    local sha256="a6f5b1af27adf9fc1016a27433bc1dfb296cd34d206118ec61af8e2c39fe0e5e"
+    local deb_name="flutter_${version}_aarch64.deb"
+    local deb_url="https://github.com/GeneralKaos666/flutter-for-termux/releases/download/${version}/${deb_name}"
+    local flutter_root="$PREFIX/opt/flutter"
+    # Cached under $TMPDIR (Termux's, set in .zshenv) so a run cut off anywhere between the
+    # download and the first successful launch resumes from the file rather than re-fetching
+    # 615 MB. Declared at function scope because the delete happens after the verification
+    # below, outside the install branch.
+    local cached="${TMPDIR:-/tmp}/$deb_name"
+
+    # Same source of truth as the Linux installer: `bin/cache/flutter.version.json`, written by
+    # the tool on its first run; the top-level `version` file no longer ships.
+    local installed=""
+    if [[ -x "$flutter_root/bin/flutter" ]]; then
+        installed="$(jq -r '.frameworkVersion // empty' "$flutter_root/bin/cache/flutter.version.json" 2>/dev/null)"
+    fi
+
+    if [[ "$installed" == "$version" ]]; then
+        echo "[install-deps] Flutter $version is already installed, skipping" >&2
+    else
+        # `Pre-Depends: x11-repo`: gtk3 and xorgproto live in that repository, and apt refuses the
+        # package until it is enabled.
+        if ! apt install --no-install-recommends --yes x11-repo || ! apt update; then
+            echo "[install-deps] ERROR: could not enable x11-repo, which the Flutter package pre-depends on" >&2
+            return 1
+        fi
+
+        # A cached file that does not match the pin is refetched.
+        if [[ ! -f "$cached" ]] || ! sha256sum "$cached" | grep -q "^$sha256 "; then
+            echo "[install-deps] downloading Flutter $version for Termux ($deb_name, ~615 MB)..." >&2
+            if ! curl -fL --retry 3 -o "$cached" "$deb_url"; then
+                echo "[install-deps] ERROR: failed to download $deb_url" >&2
+                rm -f "$cached"
+                return 1
+            fi
+        fi
+        if ! sha256sum "$cached" | grep -q "^$sha256 "; then
+            echo "[install-deps] ERROR: $cached does not match the pinned SHA-256; refusing to install it" >&2
+            rm -f "$cached"
+            return 1
+        fi
+        # The package names `$PREFIX/share/flutter/manifest.json` without carrying a directory
+        # entry for its parent, and dpkg creates no implicit parents -- it extracts entries in
+        # archive order, so that one file aborts the whole unpack:
+        #     unable to create '.../usr/share/flutter/manifest.json.dpkg-new' (while processing
+        #     'data/.../usr/share/flutter/manifest.json'): No such file or directory
+        # and apt reports only `dpkg returned an error code (1)`. The archive orphans three other
+        # parents (`$PREFIX/bin`, `$PREFIX/etc/profile.d`, and `/data`), but every one of those
+        # already exists on a Termux install; this is the only one that does not.
+        #
+        # The orphan set is a property of the pinned bytes, not of the version, so the SHA-256
+        # above is what keeps this line sufficient. When bumping the pin, re-derive it instead of
+        # trusting this directory to still be the only one:
+        #     dpkg-deb -c <deb> | awk '{p=$0; sub(/^([^ ]+ +){5}/,"",p); sub(/ -> .*$/,"",p);
+        #       sub(/\/$/,"",p); if ($1 ~ /^d/) d[p]=1; n=split(p,a,"/"); if (n>1) {
+        #       q=a[1]; for(i=2;i<n;i++) q=q "/" a[i]; P[q]=1 } }
+        #       END { for (x in P) if (!(x in d)) print x }'
+        mkdir -p "$PREFIX/share/flutter"
+
+        # `apt`, not `dpkg -i`: the dependencies are resolved from the repositories, and a path
+        # argument (anything containing a `/`) is what tells apt this is a file, not a name.
+        if ! apt install --yes "$cached"; then
+            echo "[install-deps] ERROR: apt could not install $cached" >&2
+            return 1
+        fi
+        echo "[install-deps] Flutter $version installed under $flutter_root" >&2
+    fi
+
+    # The SDK's launchers are `#!/usr/bin/env bash` scripts, a path Android does not have. From
+    # a Termux shell termux-exec rewrites it; a wrapper that names Termux's bash explicitly works
+    # from anywhere -- an IDE, a tool call, an SSH login that never had the preload -- and
+    # `~/.local/bin` is on PATH in every shell this repository configures. Written only after the
+    # SDK answered, so a package that does not start never shadows Termux's own `dart`.
+    if ! bash "$flutter_root/bin/flutter" --version >/dev/null 2>&1; then
+        echo "[install-deps] ERROR: $flutter_root/bin/flutter is installed but does not start; leaving ~/.local/bin alone" >&2
+        return 1
+    fi
+    # Only here is the download expendable. The first launch builds the flutter tool from source
+    # and resolves its dependencies (~2 min, network), and it is that run -- not the `apt
+    # install` -- which writes `bin/cache/flutter.version.json`. Deleting the file any earlier
+    # leaves a window where the marker does not exist yet and the cache is already gone, so a
+    # phantom-process kill or a dropped network in those two minutes costs the full 615 MB on
+    # the next apply. The `return 1` above keeps the file for the retry on the same grounds.
+    rm -f "$cached"
+    mkdir -p "$HOME/.local/bin"
+    local tool
+    for tool in flutter dart; do
+        cat > "$HOME/.local/bin/$tool" <<WRAPPER_EOF
+#!/data/data/com.termux/files/usr/bin/bash
+# Flutter SDK launcher (community Termux build under \$PREFIX/opt/flutter), written by
+# run_once_before_android-002-install-dependencies. The SDK's own launcher is a
+# #!/usr/bin/env script, which needs termux-exec to start; naming bash here does not.
+exec "/data/data/com.termux/files/usr/bin/bash" "/data/data/com.termux/files/usr/opt/flutter/bin/${tool}" "\$@"
+WRAPPER_EOF
+        chmod +x "$HOME/.local/bin/$tool"
+    done
+
+    # Unattended, so the analytics consent prompt is answered here rather than on the first
+    # interactive run. The web artifacts are the one target this build is for.
+    "$HOME/.local/bin/flutter" --disable-analytics >/dev/null 2>&1 \
+        || echo "[install-deps] WARN: could not disable Flutter analytics" >&2
+    "$HOME/.local/bin/dart" --disable-analytics >/dev/null 2>&1 \
+        || echo "[install-deps] WARN: could not disable Dart analytics" >&2
+    if ! "$HOME/.local/bin/flutter" precache --web; then
+        echo "[install-deps] WARN: 'flutter precache --web' failed; the SDK starts, but cannot build for the web until 'flutter precache --web' succeeds by hand" >&2
+    fi
+    "$HOME/.local/bin/flutter" --version
+}
+
+# https://developer.atlassian.com/cloud/acli/guides/install-linux/
+# Atlassian only publishes a rolling `latest` endpoint (no versioned URLs, no checksums/signatures),
+# so pinning or cryptographic verification is not possible upstream; the install tracks the latest
+# stable channel officially recommended by Atlassian.
+install_acli() {
+    binPath="$HOME/.local/bin"
+    acliBin="$binPath/acli_linux_arm64"
+
+    if [ ! -f "$acliBin" ]; then
+        (
+            tmpDir="$(mktemp -d)" || {
+                echo "[acli] ERROR: failed to create temporary directory" >&2
+                exit 1
+            }
+
+            trap 'rm -rf "$tmpDir"' EXIT
+            cd "$tmpDir" || exit 1
+
+            wget "https://acli.atlassian.com/linux/latest/acli_linux_arm64.tar.gz" -O acli.tar.gz
+            # The archive nests the binary under `acli_<version>-stable_linux_arm64/acli`,
+            # so strip the versioned top-level directory to extract the binary directly.
+            tar -xzf acli.tar.gz --strip-components=1
+            mv acli "$acliBin"
+            chmod +x "$acliBin"
+        )
+    else
+        echo "[acli] acli is already installed, skipping" >&2
+    fi
+}
+
+# https://github.com/aws/aws-cli/tree/v2
+# Termux can't use the official aws-cli aarch64 bundle (glibc-linked; Termux is bionic),
+# so we build from source. `cmake`, `rust`, `clang`, and `make` in the deps above provide
+# the toolchain needed to compile `awscrt`.
+install_aws_cli() {
+    if ! command_exists pip; then
+        echo "Install 'pip' first, it seems to be NOT installed..."
+
+        return;
+    fi
+
+    if command_exists aws && aws --version 2>&1 | grep -q "aws-cli/2\."; then
+        echo "AWS CLI v2 is already installed."
+        return
+    fi
+
+    echo "[aws-cli] building AWS CLI v2 from source (10-15 min on ARM64)..." >&2
+
+    (
+        tmpDir="$(mktemp -d)" || {
+            echo "[aws-cli] ERROR: failed to create temporary directory" >&2
+            exit 1
+        }
+
+        trap 'rm -rf "$tmpDir"' EXIT
+        cd "$tmpDir" || exit 1
+
+        git clone --depth 1 -b v2 https://github.com/aws/aws-cli.git
+        cd aws-cli || exit 1
+
+        pip install --upgrade pip
+
+        # `awscrt` bundles a libcrypto that still calls `FIPS_mode` — removed in OpenSSL 3.x,
+        # which is what Termux ships (3.6+). Link against the system libcrypto and force a
+        # source build so the wheel cached under the `android_*` platform tag is regenerated.
+        AWS_CRT_BUILD_USE_SYSTEM_LIBCRYPTO=1 PIP_NO_BINARY=awscrt pip install .
+    )
+}
+
+# https://pypi.org/project/azure-cli/
+install_azure_cli() {
+    if ! command_exists pip; then
+        echo "Install 'pip' first, it seems to be NOT installed..."
+
+        return;
+    fi
+
+    # Check the actual package, not `~/.azure`: that directory is created by `az`
+    # at runtime for config/profile storage and can exist without azure-cli installed
+    # (e.g., left over from a prior uninstall), causing the install to be skipped forever.
+    if pip show azure-cli &>/dev/null; then
+        echo "AZ is already installed."
+        return
+    fi
+
+    # Python 3.13 on Termux reports `sys.platform == "android"`, which psutil's setup.py
+    # rejects with "platform android is not supported". Pre-install a patched copy (the
+    # same one-line _common.py fix from termux-packages PR #28780) so pip sees psutil>=5.9
+    # already satisfied when resolving `azure-cli` dependencies. Reinstall the patched
+    # version when psutil is missing or does not match the intended release, otherwise
+    # pip may still attempt to resolve/upgrade psutil and hit the same Android refusal.
+    local psutilVer="7.2.2"
+    local installedPsutilVer=""
+    if pip show psutil &>/dev/null; then
+        installedPsutilVer="$(pip show psutil 2>/dev/null | sed -n 's/^Version: //p' | head -n1)"
+    fi
+
+    if [ "$installedPsutilVer" != "$psutilVer" ]; then
+        (
+            psutilDir="$(mktemp -d)" || {
+                echo "[azure-cli] ERROR: failed to create psutil build dir" >&2
+                exit 1
+            }
+
+            trap 'rm -rf "$psutilDir"' EXIT
+            cd "$psutilDir" || exit 1
+
+            curl -fsSL "https://github.com/giampaolo/psutil/archive/refs/tags/release-${psutilVer}.tar.gz" -o psutil.tar.gz
+            tar -xzf psutil.tar.gz
+            cd "psutil-release-${psutilVer}" || exit 1
+
+            sed -i 's|sys.platform.startswith("linux")|sys.platform.startswith(("linux", "android"))|' psutil/_common.py
+            if ! grep -Fq 'sys.platform.startswith(("linux", "android"))' psutil/_common.py; then
+                echo "[azure-cli] ERROR: failed to patch psutil/_common.py for Android; upstream source no longer matches the expected linux-only platform check" >&2
+                exit 1
+            fi
+            pip install .
+        )
+    fi
+
+    # PyNaCl's bundled libsodium `make` invocation fails on Termux. Termux ships
+    # `libsodium` in apt (see deps above); SODIUM_INSTALL=system links against it
+    # instead, and pip propagates the env var into its build-isolation subprocess.
+    # TODO: when installed via Pyenv it should be loaded first on the current shell
+    SODIUM_INSTALL=system pip install azure-cli
+    az extension add --name azure-devops
+}
+
+# https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/cliinstall.htm
+# Installed with pip like the Azure CLI. The `oci` SDK pins `crc32c==2.8.0`, whose arm64
+# fast path is written for GCC (`#pragma GCC target ("+crc+crypto")`); Termux's clang ignores
+# that pragma, so the build dies on `__crc32cd` and `vmull_p64` needing the `crc` and `aes`
+# target features. `-march=armv8-a+crc` does not help either -- Termux's clang configuration
+# overrides it -- so the features are forced at the cc1 level with `-Xclang -target-feature`.
+# Pre-building that one wheel lets `pip install oci-cli` find the pin already satisfied.
+install_oci_cli() {
+    if ! command_exists pip; then
+        echo "[oci-cli] ERROR: pip is not installed, skipping the OCI CLI" >&2
+        return 1
+    fi
+
+    if pip show oci-cli &>/dev/null; then
+        echo "[oci-cli] OCI CLI is already installed, skipping" >&2
+        return
+    fi
+
+    CFLAGS="-Xclang -target-feature -Xclang +crc -Xclang -target-feature -Xclang +crypto -Xclang -target-feature -Xclang +aes -Xclang -target-feature -Xclang +sha2" \
+        pip install 'crc32c==2.8.0'
+    pip install oci-cli
+}
+
+# https://github.com/rios0rios0/aisync
+# `aisync` syncs AI assistant rules/agents/skills across AI assistant home
+# directories such as `~/.claude/`.
+# It replaces the legacy `run_after_*-install-ai-rules.*` scripts that used to curl
+# `install-rules.sh` from `rios0rios0/guide` on every chezmoi apply.
+# Uses Termux's native `golang` apt package (GVM is intentionally skipped on Android).
+install_aisync() {
+    install_go_tool_from_source https://github.com/rios0rios0/aisync.git aisync
+}
+
+# https://github.com/rios0rios0/autobump
+# `autobump` bumps a repository's version and releases its changelog. Built from source like
+# `aisync`: it pushes through go-git and calls the GitHub API, and only a GOOS=android build
+# resolves names through bionic rather than the /etc/resolv.conf Android does not have.
+install_autobump() {
+    install_go_tool_from_source https://github.com/rios0rios0/autobump.git autobump
+    # No `autobump self-update` here, as with terra: it is built from source, which is canonical.
+}
+
+# change the login shell to zsh once Oh My Zsh is in place: the shared installer
+# runs Oh My Zsh's script with `--unattended`, which skips its `chsh` prompt, and
+# returns non-zero when the download failed, so a machine without ~/.oh-my-zsh
+# keeps its current shell. Termux's `chsh` is a script that symlinks
+# ~/.termux/shell and never prompts, so it is safe in an unattended run.
+install_oh_my_zsh && chsh -s zsh
+
+# TODO: building Go versions on Termux are breaking, since they don't recognize system critical path (like /etc/resolv.conf) leading to DNS errors
+install_gvm
+
+install_termux_etc_redirect
+install_terra
+install_kubectl
+install_sdkman
+
+# TODO: same of the line 261
+install_nvm
+# Claude Code's musl distribution is bootstrapped manually following
+# examples/claude-code.md in rios0rios0/termux-etc-redirect (musl loader
+# seed + initial patchelf). Subsequent updates are handled by the wrapper
+# in .chezmoiscripts/run_once_before_android-001e-create-claude-wrapper.sh,
+# which downloads and patchelfs newer versions in the background.
+
+# Installers whose outcome this script verifies rather than assumes. It has no `set -e`, so
+# a bare call would let a `return 1` fall through to the next installer and the final command
+# would decide the exit status; `verify` collects the failure instead, and the script exits
+# non-zero at the end, which makes the next apply run it again.
+verified_failures=()
+verify() {
+    "$@" || verified_failures+=("$1")
+}
+
+# Sentry CLI from npm, shared with Linux/WSL (lib-install-deps.sh). Termux's native
+# Node runs the plain JavaScript bundle without any wrapper; the official install
+# script's Bun-compiled glibc binary cannot start on bionic at all.
+install_sentry_cli
+# Neon CLI from npm, shared with Linux/WSL (lib-install-deps.sh). Termux's native Node
+# runs the plain JavaScript bundle without any wrapper; one optional dependency, the
+# `--keyring` storage, simply has no android-arm64 build and the CLI falls back to its
+# file-based credentials.
+install_neon_cli
+install_dev_toolkit
+
+# TODO: same of the line 261
+install_pyenv
+
+install_1password_cli
+install_github_cli
+install_golangci_lint
+# Verified: a 615 MB download that does not match its pin, or a package that does not start,
+# must fail the run rather than leave a half-installed SDK behind.
+verify install_flutter
+install_aws_cli
+install_azure_cli
+install_fly_cli
+install_oci_cli
+install_aisync
+install_autobump
+# chlog writes the changelog fragments AutoBump releases; built with Termux's `golang`, shared
+# with Linux/WSL (lib-install-deps.sh).
+verify install_chlog
+install_acli
+
+# =========================================================================================================
+# DNS configuration is handled by termux-etc-redirect's install.sh script,
+# which creates $PREFIX/etc/resolv.conf with public nameservers if missing.
+
+# https://docs.astronvim.com/
+configure_neovim() {
+    nvimPath="$HOME/.config/nvim"
+
+    if [ ! -d "$nvimPath" ]; then
+        git clone --depth 1 https://github.com/AstroNvim/template "$nvimPath"
+        rm -rf "$nvimPath/.git"
+        
+        echo "AstroVIM template installed. Starting nvim to initialize plugins..."
+        nvim --headless -c 'autocmd User PackerComplete quitall' -c 'PackerSync'
+        
+        echo "NeoVIM with AstroVIM configured successfully."
+    else
+        echo "NeoVIM with AstroVIM is already configured."
+    fi
+}
+
+configure_neovim
+
+# Collected rather than raised on the spot, so one broken installer does not skip
+# everything after it in a script that takes 45-120 minutes. The non-zero exit is
+# what makes the failure self-healing: chezmoi records a `run_once_` script's state
+# only on success, so the next `chezmoi apply` retries the whole installer.
+if [[ "${#verified_failures[@]}" -gt 0 ]]; then
+    echo "[install-deps] ERROR: these installers failed: ${verified_failures[*]}" >&2
+    echo "[install-deps] ERROR: the next 'chezmoi apply' will re-run this script" >&2
+    exit 1
+fi
+# =========================================================================================================

@@ -1,0 +1,571 @@
+###### P10k Instant Prompt (MUST BE AT THE TOP) #########################################################################
+# disable the instant feature because it causes slowness and weird behaviors in high I/O propmts
+typeset -g POWERLEVEL9K_INSTANT_PROMPT=off
+# enable Powerlevel10k instant prompt. Should stay close to the top of ~/.zshrc.
+# Initialization code that may require console input (password prompts, [y/n]
+# confirmations, etc.) must go above this block; everything else may go below.
+# Removed TTY check as it was causing random fallbacks in WSL
+if [[ -r "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh" ]]; then
+  source "${XDG_CACHE_HOME:-$HOME/.cache}/p10k-instant-prompt-${(%):-%n}.zsh"
+fi
+
+###### Environment ######################################################################################################
+export LOCAL_ROOT="$HOME/.local"
+localBinPath="$LOCAL_ROOT/bin"
+if [ -d "$localBinPath" ]; then
+    export LOCAL_BIN_PATH="$localBinPath"
+    export PATH="$LOCAL_BIN_PATH:$PATH"
+fi
+
+# it solves the java options problem in many places
+unset _JAVA_OPTIONS
+
+{{- if eq .chezmoi.os "android" }}
+export CHEZMOI_DEVICE="$(getprop ro.product.model)"
+
+# Workaround: Claude Code hardcodes /tmp paths which are not writable on Termux.
+# This script patches cli.js to use process.env.TMPDIR and symlinks system ripgrep.
+# See: https://github.com/anthropics/claude-code/issues/15637
+source "$HOME/.scripts/android-patch-claude-code-tmpdir.sh"
+
+# Track Anthropic's `latest` channel so the wrapper's background updater
+# pulls the freshest builds. Read by ~/.local/bin/claude (created by
+# .chezmoiscripts/run_once_before_android-001e-create-claude-wrapper.sh);
+# falls back to "stable" when unset.
+export CLAUDE_UPDATE_CHANNEL="latest"
+{{- end }}
+
+###### ZINIT CONFIGURATION ##############################################################################################
+ZINIT_HOME="${XDG_DATA_HOME:-${HOME}/.local/share}/zinit/zinit.git"
+[ ! -d $ZINIT_HOME ] && mkdir -p "$(dirname $ZINIT_HOME)"
+[ ! -d $ZINIT_HOME/.git ] && git clone https://github.com/zdharma-continuum/zinit.git "$ZINIT_HOME"
+source "${ZINIT_HOME}/zinit.zsh"
+
+export LESS_TERMCAP_mb=$'\e[1;32m'
+export LESS_TERMCAP_md=$'\e[1;32m'
+export LESS_TERMCAP_me=$'\e[0m'
+export LESS_TERMCAP_se=$'\e[0m'
+export LESS_TERMCAP_so=$'\e[01;33m'
+export LESS_TERMCAP_ue=$'\e[0m'
+export LESS_TERMCAP_us=$'\e[1;4;31m'
+
+###### ZINIT Plugins ###############################################################
+# TODO: this should be in another file before configuration, installing those dependencies
+######################################################
+# load powerlevel10k - removed TTY check as it was causing random fallbacks in WSL
+zinit light romkatv/powerlevel10k
+[[ ! -L $HOME/.oh-my-zsh/custom/themes/powerlevel10k ]] && ln -sf $HOME/.local/share/zinit/plugins/romkatv---powerlevel10k $HOME/.oh-my-zsh/custom/themes/powerlevel10k 2>/dev/null
+######################################################
+######################################################
+zinit light zsh-users/zsh-completions
+######################################################
+######################################################
+zinit light zsh-users/zsh-autosuggestions
+######################################################
+######################################################
+zinit light zdharma-continuum/fast-syntax-highlighting
+{{- if ne .chezmoi.os "android" }}
+######################################################
+######################################################
+# Docker's completion: installed as a completion, never sourced, before Oh My Zsh runs compinit below,
+# and whether or not docker answers. Docker Desktop's WSL integration links its own `_docker` into
+# /usr/share/zsh/vendor-completions, pointing at a mount that exists only while Docker Desktop runs,
+# and compinit opens every completion file when it builds its dump, so a new machine's first shell
+# printed `compinit:533: no such file or directory: .../vendor-completions/_docker` whenever Docker
+# Desktop was not up yet. compinit keeps the first file of each name in fpath and never opens the
+# rest, and zinit puts its completions directory ahead of the system ones, so this copy keeps the
+# link closed. A bare `zinit snippet` sourced the file, which ends by calling `_docker`, and defined
+# it over the completion Oh My Zsh's docker plugin generates for the installed CLI; that one comes
+# first in fpath once it exists, and this copy only stands in until then.
+zinit ice as"completion"
+zinit snippet "https://github.com/docker/cli/blob/master/contrib/completion/zsh/_docker"
+{{- end }}
+{{- if eq .chezmoi.os "android" }}
+######################################################
+######################################################
+# generate slug from CHEZMOI_DEVICE
+slug=$(printf '%s' "$CHEZMOI_DEVICE" \
+  | sed -e 's/^[[:space:]]*//' \
+        -e 's/[[:space:]]*$//' \
+        -e 's/[[:space:]]\+/-/g' \
+  | tr '[:upper:]' '[:lower:]')
+
+# collect only non-.pub identities (full paths — `ssh-add` does not resolve
+# bare names against ~/.ssh the way `keychain` did)
+typeset -a sshIdentities
+for key in "$HOME/.ssh/$slug"*(.N); do
+  if [[ $key != *.pub ]]; then
+    sshIdentities+=("$key")
+  fi
+done
+
+# Pin the SSH agent to a FIXED socket path.
+#
+# Termux's `ssh-agent` binds a *random* socket path
+# (`~/.ssh/agent/s.<rand>.agent.<rand>`), and nothing that merely *launches*
+# the agent can change that: both the OMZ `ssh-agent` plugin and `keychain`
+# only record whichever path the agent happened to pick. So every agent
+# restart mints a NEW path, and any already-running process that captured
+# `SSH_AUTH_SOCK` at fork time — Claude Code and every command it spawns,
+# tmux servers, IDE helpers — is stranded on the dead one. It surfaces as
+# "Couldn't get agent socket?" / "Connection refused" on every signed commit,
+# and opening a fresh zsh cannot repair an already-running child, because that
+# child's environment was fixed when it forked. Android's Phantom Process
+# Killer makes agent death routine, so this is hit constantly.
+#
+# (`git push` is unaffected either way: `dot_ssh/config.tmpl` authenticates
+# with `IdentityFile` + `IdentitiesOnly yes`, which reads the key off disk and
+# never consults an agent. Only *signing* needs the agent, because
+# `user.signingkey` in `dot_gitconfig.tmpl` is a bare public key, which makes
+# git call `ssh-keygen -Y sign -U` and demand the private half from an agent.)
+#
+# Binding the agent ourselves with `ssh-agent -a <path>` makes restarts
+# transparent: the path never changes, so long-lived children recover the
+# moment a new agent claims the socket. `keychain` cannot do this — it ignores
+# a pre-bound `SSH_AUTH_SOCK` and re-spawns at a random path regardless.
+export SSH_AUTH_SOCK="$HOME/.ssh/agent.sock"
+if (( ${#sshIdentities[@]} > 0 )); then
+  # `ssh-add -l` exit codes: 0 = agent up with keys, 1 = agent up but empty,
+  # 2 = cannot reach an agent.
+  ssh-add -l >/dev/null 2>&1
+  case $? in
+    2)
+      # Stale or absent socket: drop it and bind a fresh agent to the same path.
+      # Only `ssh-agent`'s *stdout* is silenced — it emits shell code
+      # (`SSH_AUTH_SOCK=...; export ...`) that must not leak into the startup
+      # output. stderr stays visible on both commands so bind failures, key
+      # errors, and passphrase prompts still reach the user; `ssh-add` writes
+      # everything (including "Identity added") to stderr and nothing to stdout.
+      # This only runs when the agent was actually dead, so it is not per-shell
+      # noise.
+      rm -f "$SSH_AUTH_SOCK"
+      ssh-agent -a "$SSH_AUTH_SOCK" >/dev/null &&
+        ssh-add "${sshIdentities[@]}"
+      ;;
+    1)
+      ssh-add "${sshIdentities[@]}"
+      ;;
+  esac
+fi
+######################################################
+{{- end }}
+
+###### P10k CONFIGURATION ###############################################################################################
+typeset -g POWERLEVEL9K_INSTANT_PROMPT=quiet
+# load p10k config - removed TTY check as it was causing random fallbacks in WSL
+[[ -f ~/.p10k.zsh ]] && source ~/.p10k.zsh
+
+###### ZSH CONFIGURATION ################################################################################################
+setopt HIST_FIND_NO_DUPS
+setopt HIST_IGNORE_ALL_DUPS
+
+export ZSH="$HOME/.oh-my-zsh"
+# always use powerlevel10k theme - the TTY check was causing random fallbacks in WSL
+ZSH_THEME="powerlevel10k/powerlevel10k"
+# true = if pasting URLs and other text is messed up
+DISABLE_MAGIC_FUNCTIONS="true"
+
+plugins=(
+  common-aliases
+  colorize colored-man-pages
+  1password
+  nmap ssh
+  aws azure doctl heroku terraform helm
+  kubectl kubectx
+  git gh
+  golang
+  mvn gradle spring
+  node npm yarn nvm react-native
+  composer laravel symfony
+  python pip pipenv virtualenv pep8
+)
+{{- if eq .chezmoi.os "android" }}
+# Android-only plugins. The OMZ `ssh-agent` plugin is deliberately NOT loaded:
+# the fixed-socket agent bootstrap above owns the agent lifecycle, and the
+# plugin would spawn a competing per-session agent at a random socket path.
+{{- else }}
+# non-Android-only plugins
+plugins+=(command-not-found vim-interaction)
+
+# conditionally add docker plugins if docker is available (avoids errors when Docker Desktop is not running)
+if command -v docker &>/dev/null; then
+  plugins+=(docker docker-compose)
+fi
+{{- end }}
+
+# Completions that tools drop into the XDG data directory (`sentry cli setup` writes `_sentry`
+# here, from run_onchange_after_*-setup-sentry-cli.sh.tmpl). This has to come before Oh My Zsh loads
+# below, where compinit runs. The directory is rendered as an absolute path on purpose: the
+# Sentry CLI looks for that quoted absolute path in ~/.zshrc and, when it is missing, appends an
+# `fpath` line of its own -- which the next `chezmoi apply` would then revert. A `$HOME`-based
+# line would not satisfy the check.
+if [[ -d "{{ .chezmoi.homeDir }}/.local/share/zsh/site-functions" ]]; then
+    fpath=("{{ .chezmoi.homeDir }}/.local/share/zsh/site-functions" $fpath)
+fi
+
+# for a full list of active aliases, run `alias`
+source $ZSH/oh-my-zsh.sh
+
+# `common-aliases` guards rm/cp/mv with `-i`, which is right at a prompt and wrong everywhere
+# else. Claude Code's Bash tool snapshots this shell's aliases and functions into its
+# non-interactive runs, where `-i` reads EOF from a closed stdin and skips the operation with
+# exit 0 -- a `cp` that never happened, reported as success. A function can tell the two apart
+# at run time: the guard stays when stdin is a terminal and goes when it is not.
+for _guarded in rm cp mv; do
+  unalias "$_guarded" 2>/dev/null
+  eval "$_guarded() { if [[ -t 0 ]]; then command $_guarded -i \"\$@\"; else command $_guarded \"\$@\"; fi; }"
+done
+unset _guarded
+
+###### Shell History (Atuin) ############################################################################################
+# Atuin records every command and syncs it, end-to-end encrypted, with the server
+# .chezmoidata/atuin.yaml names. Its init binds Ctrl-R and the up arrow to its search and puts itself
+# first among zsh-autosuggestions' strategies. It runs after Oh My Zsh on purpose: Oh My Zsh binds
+# both keys to its own history search, and the last binding wins. `--disable-ai` keeps `?` an
+# ordinary key, since Atuin's AI is not set up. See CLAUDE.md, "Shell History (Atuin)".
+if command -v atuin >/dev/null 2>&1; then
+{{- if eq .chezmoi.os "android" }}
+    # Termux reports `localhost` as the hostname, which every phone shares; record this one instead.
+    export ATUIN_HOST_NAME="{{ get . "deviceName" }}"
+{{- end }}
+    eval "$(atuin init zsh --disable-ai)"
+fi
+
+###### Toolbox ##########################################################################################################
+###### General #####################################################################
+export TOOLS_DIR="$HOME/Development/Tools"
+export SPEEDTEST="$TOOLS_DIR/Speedtest"
+export CYCLONEDX="$TOOLS_DIR/Cyclonedx"
+
+alias tools="cd $TOOLS_DIR"
+alias speed1="$SPEEDTEST/speedtest"
+alias speed2="python $SPEEDTEST/speedtest-cli --bytes"
+alias cydx="$CYCLONEDX/cyclonedx-cli"
+
+# The biggest entries under a directory, largest first, hidden ones included:
+# `top-size [count] [depth: 1-3] [dir]`, by default 5 entries one level below the current directory.
+# Sizes are read as root wherever sudo exists, so what only root can read counts too (Termux has none).
+top-size() {
+  local count="${1:-5}" depth="${2:-1}" dir="${3:-.}"
+  if (( $# > 3 )) || [[ ! "$count" =~ ^[1-9][0-9]*$ || ! "$depth" =~ ^[1-3]$ ]]; then
+    echo "[top-size] ERROR: usage: top-size [count] [depth: 1-3] [dir]" >&2
+    return 1
+  fi
+  local -a elevate
+  if (( EUID != 0 && $+commands[sudo] )); then
+    # authenticate up front: du's errors are discarded below, and a refused sudo would vanish with them
+    sudo -v || return 1
+    elevate=(sudo)
+  fi
+  if ! "${elevate[@]}" test -d "$dir"; then
+    echo "[top-size] ERROR: not a directory: $dir" >&2
+    return 1
+  fi
+  # -x stays on the directory's file system (from / on WSL, du would walk all of /mnt/c too), -D follows a
+  # symlinked directory such as Termux's ~/storage/shared, and sed drops the last line, where du prints the
+  # directory's own total
+  "${elevate[@]}" du -ahxD --max-depth="$depth" -- "$dir" 2>/dev/null | sed '$d' | sort -rh | head -n "$count"
+}
+{{- if eq .chezmoi.os "android" }}
+
+# upload file(s)/dir(s) to the OneDrive "Downloads" folder via rclone (see .docs/rclone-onedrive-setup.md)
+send() {
+  if [ $# -eq 0 ]; then
+    echo "[send] ERROR: usage: send <file|dir> [file|dir ...]" >&2
+    return 1
+  fi
+  if ! command -v rclone >/dev/null 2>&1; then
+    echo "[send] ERROR: rclone is not installed" >&2
+    return 1
+  fi
+  if ! rclone listremotes 2>/dev/null | grep -q '^onedrive:$'; then
+    echo "[send] ERROR: rclone remote 'onedrive' is not configured (run: rclone config)" >&2
+    return 1
+  fi
+  local target trimmed base dest
+  for target in "$@"; do
+    if [ ! -e "$target" ]; then
+      echo "[send] ERROR: not found: $target" >&2
+      return 1
+    fi
+    # strip a trailing slash so `send mydir/` still yields a non-empty basename via ${:t}
+    trimmed="${target%/}"
+    [ -z "$trimmed" ] && trimmed="$target"
+    base="${trimmed:t}"
+    if [ -d "$target" ]; then
+      dest="onedrive:Downloads/$base/"
+    else
+      dest="onedrive:Downloads/"
+    fi
+    echo "[send] uploading: $target -> $dest" >&2
+    if ! rclone copy "$target" "$dest" --progress; then
+      echo "[send] ERROR: upload failed for $target" >&2
+      return 1
+    fi
+  done
+  echo "[send] done" >&2
+}
+{{- end }}
+clear-h() {
+  rm -rf ~/.bash_history
+  rm -rf ~/.bashrc.original
+  rm -rf ~/.lesshst
+  rm -rf ~/.python_history
+  rm -rf ~/.shell.pre-oh-my-zsh
+  rm -rf ~/.sudo_as_admin_successful
+  rm -rf ~/.zcompdump*
+  rm -rf ~/.zshrc.pre-oh-my-zsh
+}
+{{- if ne .chezmoi.os "android" }}
+clear-logs() {
+  sudo find /var/log -name "*.log" -type f -mtime +5 -exec rm -f {} \;
+}
+{{- end }}
+pdf-join() {
+  pdftk $1 $2 cat output result.pdf
+}
+pdf-to-jpg() {
+  convert -density 300 -quality 100 $1 ${1%.*}.jpg
+}
+jpg-to-pdf() {
+  convert *.jpg -auto-orient pictures.pdf
+}
+video-to-mp4() {
+  ffmpeg -i $1 ${1%.*}.mp4
+}
+
+###### EZA #########################################################################
+alias ls="eza -1 --classify --group-directories-first"
+alias ll="eza --long --header --classify --icons --group-directories-first --no-permissions"
+alias lp="eza --long --header --classify --icons --group-directories-first"
+alias la="eza -a --long --header --classify --icons --group-directories-first"
+alias lt="eza --tree --long --header --classify --icons --group-directories-first"
+alias t="eza --tree --header --classify --icons --group-directories-first"
+
+###### ASCIINema ###################################################################
+alias record="asciinema rec"
+alias replay="asciinema play"
+
+###### Engineering ######################################################################################################
+###### Cloud #######################################################################
+aws-prof() { export AWS_PROFILE=$1 }
+azm-subs() { az account set --subscription $1 }
+# Sentry CLI on the work (DarkSense) account. Its login lives in a store of its own beside the personal one
+# in ~/.config/sentry/ (`SENTRY_CONFIG_DIR`, sentry CLI 0.47+, which the Sentry setup scripts enforce), and
+# an exported token is dropped: the CLI prefers a stored login but falls back to such a token while the
+# store holds none. The path is built on each call, not kept in a variable, because Claude Code's tool
+# calls get this file's functions but not its variables, and an empty SENTRY_CONFIG_DIR is the personal
+# store. Completion reads slugs from the same store.
+unalias sentry-ds 2>/dev/null
+sentry-ds() {
+  env -u SENTRY_AUTH_TOKEN -u SENTRY_TOKEN \
+    SENTRY_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sentry-darksense" sentry "$@"
+}
+_sentry-ds() { SENTRY_CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/sentry-darksense" _sentry "$@" }
+if (( $+functions[compdef] && $+functions[_sentry] )); then
+  compdef _sentry-ds sentry-ds
+fi
+{{- if eq .chezmoi.os "android" }}
+alias terraw="termux-etc-seccomp terra"            # runs terra with /etc/ redirect + SIGSYS suppression
+alias terraformw="termux-etc-seccomp terraform"    # useful when needed to call alone
+alias terragruntw="termux-etc-seccomp terragrunt"  # useful when needed to call alone
+{{- end }}
+
+###### K8s #########################################################################
+export KREW_BIN="${KREW_ROOT:-$HOME/.krew}/bin" && export PATH=$KREW_BIN:$PATH
+
+source "$HOME/.scripts/linux-engineering-detect-kube-config-files.sh"
+
+{{- if ne .chezmoi.os "android" }}
+###### Docker ######################################################################
+# the completion is installed with the zinit plugins at the top, before Oh My Zsh runs compinit
+# docker aliases (dip, dreset) migrated to dev-toolkit: `dev docker ips`, `dev docker reset`
+{{- end }}
+
+if [[ -o interactive ]]; then
+    # These heavy initializations (GVM cd wrapper, N
+    # in interactive shells. Non-interactive shells
+    # get their PATH and environment from .zshenv instead.
+
+    source "$HOME/.scripts/linux-engineering-version-manager.sh"
+
+###### GoLang ######################################################################
+    export GOLANG_BIN="$HOME/go/bin" && export PATH="$GOLANG_BIN:$PATH"
+
+    gvmRoot="$HOME/.gvm"
+    if [ -d "$gvmRoot" ]; then
+        if [[ -s "$gvmRoot/scripts/gvm" ]]; then
+            source "$gvmRoot/scripts/gvm"
+        fi
+    fi
+
+###### Java ########################################################################
+    {{- if ne .chezmoi.os "android" }}
+    export ANDROID_SDK_ROOT="$HOME/Android/Sdk"
+    export PATH="$ANDROID_SDK_ROOT/emulator:$ANDROID_SDK_ROOT/platform-tools/adb:$PATH"
+    {{- end }}
+
+    sdkmanRoot="$HOME/.sdkman"
+    if [ -d "$sdkmanRoot" ]; then
+        export SDKMAN_DIR="$sdkmanRoot"
+        if [[ -s "$sdkmanRoot/bin/sdkman-init.sh" ]]; then
+            source "$sdkmanRoot/bin/sdkman-init.sh"
+        fi
+    fi
+
+###### Node ########################################################################
+    nvmRoot="$HOME/.nvm"
+    if [ -d "$nvmRoot" ]; then
+        export NVM_HOME="$nvmRoot"
+        {{- if eq .chezmoi.os "android" }}
+        # nvm is not compatible with Termux's PREFIX variable, so temporarily unset it
+        # during nvm initialization and restore it afterwards
+        typeset _saved_prefix="${PREFIX:-}"
+        unset PREFIX
+        {{- end }}
+        if [ -s "$NVM_HOME/nvm.sh" ]; then
+            \. "$NVM_HOME/nvm.sh"
+        fi
+        if [ -s "$NVM_HOME/bash_completion" ]; then
+            \. "$NVM_HOME/bash_completion"
+        fi
+        if [[ -n "$_saved_prefix" ]]; then
+            export PREFIX="$_saved_prefix"
+        fi
+    fi
+
+###### Python ######################################################################
+    pyenvRoot="$HOME/.pyenv"
+    if [ -d "$pyenvRoot" ]; then
+        export PYENV_ROOT="$pyenvRoot"
+        if [[ -d $PYENV_ROOT/bin ]]; then
+            export PATH="$PYENV_ROOT/bin:$PATH"
+        fi
+
+        # Clean up stale pyenv shim locks to prevent rehash failures
+        _vm_cleanup_pyenv_locks
+
+        # Use --no-rehash to avoid lock contention and speed up shell startup
+        # Rehash happens lazily when needed instead of on every shell init
+        eval "$(pyenv init - --no-rehash)"
+
+        # pyenv wrapper (noclobber + lock cleanup) is defined in version manager script
+    fi
+
+###### Rust ########################################################################
+    cargoRoot="$HOME/.cargo"
+    if [ -d "$cargoRoot" ]; then
+        export CARGO_ROOT="$cargoRoot"
+        if [[ -d $CARGO_ROOT/bin ]]; then
+            export PATH="$CARGO_ROOT/bin:$PATH"
+        fi
+    fi
+
+    # Auto-detect and switch to the required SDK version for the current directory
+    # Replaces _vm_use_go, _vm_use_node, _vm_use_python (migrated to dev-toolkit)
+    eval "$(dev project use . 2>/dev/null)"
+fi # -o interactive
+
+###### Shell Credentials ###########################################################
+source "$HOME/.scripts/linux-engineering-shell-credentials.sh"
+
+###### Workspace Aliases ###########################################################
+source "$HOME/.scripts/linux-engineering-workspace-aliases.sh"
+
+{{- if eq .chezmoi.os "linux" }}
+
+###### OpenCode (ocode) ############################################################
+# Rebuild `ocode`, the personal OpenCode fork's binary, on demand: it runs the same script
+# `chezmoi apply` runs there (run_after_linux-006-build-ocode.sh, resolved through the chezmoi
+# source so it cannot drift from what an apply would execute). Use it after pulling the fork
+# checkout at ~/Development/github.com/rios0rios0/opencode (OCODE_SOURCE names another), without
+# waiting for the next apply. An unchanged checkout is a no-op, read from the
+# ~/.cache/ocode-built-commit marker. A running ocode is asked about; declining leaves it
+# running and the build goes on regardless, and the session keeps the old binary until it
+# restarts.
+rebuild-ocode() {
+    local source_dir script
+    if ! source_dir="$(chezmoi source-path 2>/dev/null)"; then
+        echo "[rebuild-ocode] ERROR: chezmoi is not on PATH, so the build script cannot be found" >&2
+        return 1
+    fi
+    script="$source_dir/.chezmoiscripts/run_after_linux-006-build-ocode.sh"
+    if [[ ! -f "$script" ]]; then
+        echo "[rebuild-ocode] ERROR: no build script at $script; run 'chezmoi init' and 'chezmoi apply' first" >&2
+        return 1
+    fi
+    bash "$script"
+}
+{{- end }}
+
+###### Claude Code #################################################################
+# Shared pre-launch guard for every Claude Code entrypoint below: a no-network call
+# that puts the current (healthy) account's credentials on disk, so account
+# rotation applies no matter which entrypoint is used. It is a no-op when ccswitch
+# is absent, which keeps the entrypoints working on platforms that never install it.
+_claude_ensure_account() {
+    if command -v ccswitch >/dev/null 2>&1; then
+        ccswitch ensure --quiet 2>/dev/null
+    fi
+    return 0
+}
+
+# `claudex` skips every permission prompt and runs at the highest reasoning effort.
+#
+# It is a function rather than an alias because zsh refuses to define a function
+# whose name is already an alias -- `defining function based on alias` followed by
+# a parse error -- so an alias here would block `claudex` from ever gaining a body,
+# and because aliases are expanded only in interactive shells, which left `claudex`
+# undefined in scripts, `zsh -c`, and `sudo zsh -c`.
+#
+# The leading `unalias` keeps re-sourcing this file safe from that same error when
+# the running shell still carries the alias from an earlier version.
+#
+# It calls the guard directly and then `command claude`, rather than relying on the
+# `claude` wrapper below to supply the guard for it: that indirection worked only
+# because a bare `claude` resolves to the function before the binary, so rewriting
+# it to `command claude` -- the obvious-looking tidy-up -- would silently drop
+# rotation from the entrypoint used most.
+unalias claudex 2>/dev/null
+claudex() {
+    _claude_ensure_account
+    command claude --dangerously-skip-permissions --effort max "$@"
+}
+{{- if eq .chezmoi.os "linux" }}
+
+###### Claude Account Rotation (ccswitch) ##########################################
+# Monitor Claude Code usage and rotate between backup accounts when limits run out.
+# See https://github.com/rios0rios0/ccswitch. Enroll each account once with
+# `ccswitch enroll`; afterwards rotation is automatic — no repeated `/login`.
+if command -v ccswitch >/dev/null 2>&1; then
+    # Keep the usage-monitoring daemon alive; it starts detached only if not running.
+    if [[ -o interactive ]]; then
+        ccswitch monitor --ensure-daemon 2>/dev/null
+    fi
+
+    # Wrap `claude` so every launch first ensures the current (healthy) account's
+    # credentials are on disk, using the same guard as `claudex`. `command`
+    # bypasses this function to run the real CLI. This is interactive-only:
+    # non-interactive shells (IDEs, MCP servers) source `.zshenv`, not `.zshrc`,
+    # so they never pick up this wrapper.
+    unalias claude 2>/dev/null
+    claude() {
+        _claude_ensure_account
+        command claude "$@"
+    }
+fi
+{{- /* On WSL the tailnet client is Windows', a service that rejoins by itself and whose app owns
+     the login, so a shell has nothing to do there, and asking it would cost a Windows process
+     launch in every shell. See CLAUDE.md, "Tailscale". */ -}}
+{{- if not (contains "microsoft" (.chezmoi.kernel | toString)) }}
+
+###### Tailscale ###################################################################
+# Join the tailnet with every interactive shell. tailscaled starts with the machine and a
+# logged-in node rejoins by itself, so this stays silent unless something needs attention: it
+# brings the node back up after a `tailscale down`, and points at `tailscale-up` while the
+# machine is logged out. It never waits and never asks for a password.
+if [[ -o interactive ]] && command -v tailscale-up >/dev/null 2>&1; then
+    tailscale-up --no-login
+fi
+{{- end }}
+{{- end }}

@@ -1,0 +1,26 @@
+{
+  "title": "Second PEM Key",
+  "category": "SECURE_NOTE",
+  "fields": [
+    {
+      "id": "pem_host_alias",
+      "label": "pem host alias",
+      "value": "second-server"
+    },
+    {
+      "id": "pem_host",
+      "label": "pem host",
+      "value": "192.168.1.2"
+    },
+    {
+      "id": "pem_user",
+      "label": "pem user",
+      "value": "ec2-user"
+    },
+    {
+      "id": "notesPlain",
+      "label": "notesPlain",
+      "value": "```\nfixture-pem-placeholder\n```"
+    }
+  ]
+}

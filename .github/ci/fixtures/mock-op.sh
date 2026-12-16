@@ -1,0 +1,130 @@
+#!/bin/sh
+# Mock 1Password CLI for CI testing
+# Returns deterministic JSON fixtures based on the command and arguments
+#
+# POSIX `sh` (not `bash`): chezmoi fork/exec's this script during
+# `make test ONLY=template-render`, so the kernel reads the shebang directly.
+# Termux has `/bin/sh` (Android's mksh) and `/data/data/com.termux/files/usr/bin/bash`,
+# but no `/bin/bash` or `/usr/bin/env`. CI's Linux runner has `/bin/sh -> dash`.
+# Sticking to POSIX (`[ ]`, `=`, no arrays) keeps this fixture executable on both.
+
+FIXTURES_DIR="$(cd "$(dirname "$0")" && pwd)"
+
+# Debug: log all arguments received
+echo "[mock-op] called with: $*" >&2
+
+# Strip --session flag and its value (chezmoi passes this after signin)
+while [ "${1:-}" = "--session" ]; do
+    shift 2
+done
+
+# Parse the command
+CMD="$1"
+shift
+
+case "$CMD" in
+    item)
+        SUBCMD="$1"
+        shift
+        case "$SUBCMD" in
+            get)
+                # Skip flags (--format, --vault, --account) to find the positional item name
+                ITEM_NAME=""
+                while [ $# -gt 0 ]; do
+                    case "$1" in
+                        --format|--vault|--account)
+                            shift
+                            [ $# -gt 0 ] && shift
+                            ;;
+                        *)
+                            if [ -z "$ITEM_NAME" ]; then
+                                ITEM_NAME="$1"
+                            fi
+                            shift
+                            ;;
+                    esac
+                done
+                case "$ITEM_NAME" in
+                    "Device: testdevice")
+                        cat "$FIXTURES_DIR/device-testdevice.json"
+                        ;;
+                    "Device: plain-device")
+                        # A device whose note lists no npm:, aws: or azure-sp: item
+                        cat "$FIXTURES_DIR/device-plain-device.json"
+                        ;;
+                    # The items the test device's npm:, aws: and azure-sp: lines name, placeholders
+                    # only: a registry with a scope and a token, the one that replaces npmjs, a
+                    # second such that is skipped, a username and password login, the default and
+                    # a named AWS profile, two service principals, and an incomplete item of each
+                    # type, which the templates skip
+                    "Test npm Registry") cat "$FIXTURES_DIR/npm-item-scoped.json" ;;
+                    "Default npm Registry") cat "$FIXTURES_DIR/npm-item-default.json" ;;
+                    "Second Default npm Registry") cat "$FIXTURES_DIR/npm-item-second-default.json" ;;
+                    "Incomplete npm Registry") cat "$FIXTURES_DIR/npm-item-incomplete.json" ;;
+                    "Login npm Registry") cat "$FIXTURES_DIR/npm-item-login.json" ;;
+                    "Default AWS Profile") cat "$FIXTURES_DIR/aws-item-default.json" ;;
+                    "Named AWS Profile") cat "$FIXTURES_DIR/aws-item-named.json" ;;
+                    "Incomplete AWS Profile") cat "$FIXTURES_DIR/aws-item-incomplete.json" ;;
+                    "Test Service Principal") cat "$FIXTURES_DIR/azure-sp-item-first.json" ;;
+                    "Second Service Principal") cat "$FIXTURES_DIR/azure-sp-item-second.json" ;;
+                    "Incomplete Service Principal") cat "$FIXTURES_DIR/azure-sp-item-incomplete.json" ;;
+                    "Second PEM Key")
+                        # The device note's second PEM host, which differs from the first in
+                        # every field, so a test can tell the two hosts apart
+                        cat "$FIXTURES_DIR/pem-item-second.json"
+                        ;;
+                    *PEM*)
+                        # PEM entries are Secure Notes: the key in notesPlain, plus
+                        # the host fields dot_ssh/config.tmpl reads
+                        cat "$FIXTURES_DIR/pem-item-sample.json"
+                        ;;
+                    *)
+                        # Individual item lookup (e.g., "Test SSH Key")
+                        cat "$FIXTURES_DIR/ssh-item-sample.json"
+                        ;;
+                esac
+                ;;
+            *)
+                echo "{}"
+                ;;
+        esac
+        ;;
+    read)
+        # chezmoi runs `read --no-newline <reference> [--account <uuid>]`: the reference is the one
+        # argument that is no flag, and --no-newline drops the newline op prints after the value.
+        URI=""
+        NO_NEWLINE=""
+        while [ $# -gt 0 ]; do
+            case "$1" in
+                --no-newline|-n) NO_NEWLINE=1 ;;
+                --account|--out-file|-o|--file-mode) [ $# -gt 1 ] && shift ;;
+                -*) ;;
+                *) [ -z "$URI" ] && URI="$1" ;;
+            esac
+            shift
+        done
+        case "$URI" in
+            *"Wakatime"*) VALUE="stub-wakatime-value" ;;
+            *) VALUE="stub-value" ;;
+        esac
+        if [ -n "$NO_NEWLINE" ]; then
+            printf '%s' "$VALUE"
+        else
+            printf '%s\n' "$VALUE"
+        fi
+        ;;
+    whoami)
+        echo '{"email":"test@example.com","account_uuid":"test-uuid"}'
+        ;;
+    signin)
+        echo "mock-session-token"
+        ;;
+    account)
+        echo '[{"shorthand":"my","url":"https://my.1password.com","email":"test@example.com","user_uuid":"test-user-uuid","account_uuid":"test-account-uuid"}]'
+        ;;
+    *)
+        echo "{}"
+        ;;
+esac
+
+exit 0

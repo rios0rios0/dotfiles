@@ -1,0 +1,37 @@
+{
+  "id": "mock-npm-login-id",
+  "title": "Login npm Registry",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "username",
+      "label": "username",
+      "type": "STRING",
+      "value": "fixture-npm-user-placeholder"
+    },
+    {
+      "id": "credential",
+      "label": "credential",
+      "type": "CONCEALED",
+      "value": "fixture-npm-password-placeholder"
+    },
+    {
+      "id": "registry",
+      "label": "registry",
+      "type": "STRING",
+      "value": "http://login.example.invalid:8081/repository/npm/"
+    },
+    {
+      "id": "scope",
+      "label": "scope",
+      "type": "STRING",
+      "value": "@login"
+    },
+    {
+      "id": "email",
+      "label": "email",
+      "type": "STRING",
+      "value": "fixture@example.invalid"
+    }
+  ]
+}

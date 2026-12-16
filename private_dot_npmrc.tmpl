@@ -1,0 +1,56 @@
+{{- /*
+  Renders ~/.npmrc (Linux only, see .chezmoiignore): one npm registry for each `npm:<Item Name>`
+  line in the notesPlain of this device's 1Password note, as dot_docker/config.json.tmpl does for
+  `docker:`. Create a registry's item once, then list it on the note of every device that needs it.
+
+  Each item, in the Private vault (an API Credential, like the Docker registries):
+    - registry   (text)      -- the registry's URL; a missing trailing slash is added
+    - scope      (text)      -- optional: the @scope it serves. Without one, it replaces
+                                registry.npmjs.org as the default registry (one item at most)
+    - credential (concealed) -- the token, written as the registry's `_authToken`; with a username,
+                                the password, written base64-encoded as `_password`
+    - username   (text)      -- optional: switches the item to npm's username and password login
+    - email      (text)      -- optional, with a username: the address npm sends with it
+
+  An item without a registry or a credential is skipped with a warning, and so is a second item
+  without a scope. A device that lists none gets registry.npmjs.org alone. Rotate a token in its
+  item: the next `chezmoi apply` writes it.
+*/ -}}
+{{- warnf "[npmrc] fetching the npm registries of Device: %s..." .deviceName -}}
+{{- $items := (includeTemplate "lib-device-items.tmpl" (dict "type" "npm" "ctx" .) | fromJson).items -}}
+{{- $default := "https://registry.npmjs.org/" -}}
+{{- $defaultFrom := "" -}}
+{{- $lines := list -}}
+{{- range $items -}}
+{{-   $f := .fields -}}
+{{-   $registry := get $f "registry" -}}
+{{-   $credential := get $f "credential" -}}
+{{-   $scope := get $f "scope" | trimPrefix "@" -}}
+{{-   $username := get $f "username" -}}
+{{-   if or (eq $registry "") (eq $credential "") -}}
+{{-     warnf "[npmrc] WARN: skipped the registry \"%s\": it needs a registry and a credential" .title -}}
+{{-   else if and (eq $scope "") (ne $defaultFrom "") -}}
+{{-     warnf "[npmrc] WARN: skipped the registry \"%s\": \"%s\" already replaces the default registry" .title $defaultFrom -}}
+{{-   else -}}
+{{-     warnf "[npmrc] configuring the registry \"%s\"" .title -}}
+{{-     $registry = printf "%s/" (trimSuffix "/" $registry) -}}
+{{-     $nerf := regexReplaceAll "^https?:" $registry "" -}}
+{{-     if eq $scope "" -}}
+{{-       $default = $registry -}}
+{{-       $defaultFrom = .title -}}
+{{-     else -}}
+{{-       $lines = append $lines (printf "@%s:registry=%s" $scope $registry) -}}
+{{-     end -}}
+{{-     if eq $username "" -}}
+{{-       $lines = append $lines (printf "%s:_authToken=%s" $nerf $credential) -}}
+{{-     else -}}
+{{-       $lines = append $lines (printf "%s:username=%s" $nerf $username) -}}
+{{-       $lines = append $lines (printf "%s:_password=%s" $nerf (b64enc $credential)) -}}
+{{-       with get $f "email" -}}
+{{-         $lines = append $lines (printf "%s:email=%s" $nerf .) -}}
+{{-       end -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- $lines = append $lines (printf "registry=%s" $default) -}}
+{{ join "\n" $lines }}

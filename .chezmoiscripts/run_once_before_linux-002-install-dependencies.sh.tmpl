@@ -1,0 +1,1190 @@
+#!/bin/bash
+
+# update the package list (once, upfront — all apt installs below reuse this cache)
+sudo apt update
+
+# =========================================================================================================
+# Requirements for this repository to work properly
+requirements=(
+    "git"
+    "curl"
+    "zip"           # required for SDKMan
+    "unzip"         # required for SDKMan
+    "xz-utils"      # required to extract the Flutter SDK archive (.tar.xz)
+    "zstd"          # required to extract the Ollama release archive (.tar.zst) for the local model server
+    "age"           # required for Chezmoi (decrypt files with SSH)
+    "gpg"           # required for import and export GPGs
+    "gpg-agent"     # required for import and export GPGs
+    "zsh"           # required as the target shell (must be installed before oh-my-zsh and shell change)
+    "eza"           # it's for "ls" highlighting (https://github.com/eza-community/eza)
+    "sqlite3"       # it's for querying SQLite databases, such as the zsh-histdb history Atuin imports once
+    "bsdmainutils"  # hexdump is a utility for displaying file contents in hexadecimal required by GVM (Go Version Manager)
+    "binutils"      # required by GVM (Go Version Manager)
+    "bison"         # required by GVM (Go Version Manager)
+    "gcc"           # required for many things and GVM
+    "clang"         # required by some Go/Rust/C toolchains as an alternative to gcc
+    "make"          # required for many things and GVM
+)
+sudo apt install --no-install-recommends --yes "${requirements[@]}"
+# =========================================================================================================
+# Hardware
+hardware=(
+    "htop"          # it's for monitoring system resources
+    "screenfetch"   # it's for displaying system information
+)
+sudo apt install --no-install-recommends --yes "${hardware[@]}"
+# =========================================================================================================
+# Utilities
+utilities=(
+    #"imagemagick"       # it's for image manipulation (convert, identify, etc.) TODO: better to use on Windows?
+    "jq"                # it's for parsing JSON
+    "bat"               # it's for cat with syntax highlighting (https://github.com/sharkdp/bat)
+    "ripgrep"           # it's for recursively searching files with regex (https://github.com/BurntSushi/ripgrep)
+    "silversearcher-ag" # it's for searching files (https://github.com/ggreer/the_silver_searcher)
+    "inotify-tools"     # it's for watching file changes ("inotifywait")
+    "dos2unix"          # it's for converting text files between Unix and DOS formats
+    "expect"            # it's for automating interactive applications (used in some scripts)
+    "aria2"             # cURL alternative with many features (command is aria2c)
+    "file"              # it's for determining file types
+    "parallel"          # it runs many threads of a command at the same time
+    "cloc"              # it's for counting lines of code
+    "rename"            # it's for bulk file renaming
+    "whois"             # it's for domain lookup
+    "ffmpeg"            # it's for media processing (used by conversion aliases in .zshrc)
+    "sox"               # it's for audio recording ("rec"), required by Claude Code voice input
+    "libsox-fmt-pulse"  # it's the SoX PulseAudio backend, required to record via WSLg's PulseServer
+    "rsync"             # it's for file synchronization
+    "asciinema"         # it's for recording terminal sessions (https://asciinema.org/)
+    "shellcheck"        # it's for static analysis of shell scripts (used by `make lint`)
+    "postgresql-client" # provides the `psql` client only (no server, unlike the `postgresql` package)
+)
+sudo apt install --no-install-recommends --yes "${utilities[@]}"
+# =========================================================================================================
+# =========================================================================================================
+{{ template "lib-install-deps.sh" }}
+
+# https://github.com/moovweb/gvm?tab=readme-ov-file
+install_gvm() {
+    # Query the latest stable Go release from the official endpoint.
+    # https://go.dev/VERSION?m=text returns a body whose first line is "goX.Y.Z".
+    local go_version
+    go_version="$(curl -fsSL https://go.dev/VERSION?m=text 2>/dev/null | head -n1 | tr -d '[:space:]')" || true
+    if [[ -z "$go_version" || "$go_version" != go* ]]; then
+        echo "[configure-deps] ERROR: failed to resolve latest Go version from https://go.dev/VERSION?m=text" >&2
+        return 1
+    fi
+    echo "[configure-deps] latest Go version resolved: $go_version" >&2
+
+    if [[ ! -d "$HOME/.gvm" ]]; then
+        bash < <(curl -s -S -L https://raw.githubusercontent.com/moovweb/gvm/master/binscripts/gvm-installer)
+    else
+        echo "[configure-deps] GVM is already installed, skipping clone" >&2
+    fi
+
+    # Source GVM to make it available in the current shell
+    export GVM_ROOT="$HOME/.gvm"
+    # shellcheck source=/dev/null
+    [[ -s "$GVM_ROOT/scripts/gvm" ]] && source "$GVM_ROOT/scripts/gvm"
+
+    if [[ -d "$GVM_ROOT/gos/$go_version" ]]; then
+        echo "[configure-deps] $go_version is already installed, skipping" >&2
+    else
+        gvm install "$go_version" -B
+    fi
+    gvm use "$go_version" --default
+}
+
+# https://kubernetes.io/docs/tasks/tools/install-kubectl-linux/
+install_kubectl() {
+    if command -v kubectl &>/dev/null; then
+        echo "[configure-deps] kubectl is already installed, skipping" >&2
+        return
+    fi
+
+    sudo mkdir -p -m 755 /etc/apt/keyrings
+    curl -fsSL https://pkgs.k8s.io/core:/stable:/v1.32/deb/Release.key | sudo gpg --yes --dearmor -o /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+    sudo chmod 644 /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+
+    echo 'deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/v1.32/deb/ /' | sudo tee /etc/apt/sources.list.d/kubernetes.list
+    sudo chmod 644 /etc/apt/sources.list.d/kubernetes.list
+
+    sudo apt update && sudo apt install --no-install-recommends --yes kubectl
+}
+
+# https://krew.sigs.k8s.io/docs/user-guide/setup/install/
+#
+# `kubectl krew` fetches its plugin index from `kubernetes-sigs/krew-index` on
+# every operation. GitHub occasionally returns HTTP 500 for this repo, which
+# fails `update`/`upgrade`/`install`. We retry a few times and treat persistent
+# failures as non-fatal so a transient outage doesn't break `chezmoi apply`.
+krew_retry() {
+    local max_attempts=3
+    local attempt=1
+    while (( attempt <= max_attempts )); do
+        if kubectl krew "$@"; then
+            return 0
+        fi
+        echo "[configure-deps] WARN: 'kubectl krew $*' failed (attempt ${attempt}/${max_attempts})" >&2
+        attempt=$(( attempt + 1 ))
+        (( attempt <= max_attempts )) && sleep 5
+    done
+    echo "[configure-deps] WARN: 'kubectl krew $*' failed after ${max_attempts} attempts; continuing" >&2
+    return 0
+}
+
+install_krew() {
+    if [[ -d "${KREW_ROOT:-$HOME/.krew}" ]] && command -v kubectl-krew &>/dev/null; then
+        echo "[configure-deps] krew is already installed, skipping download" >&2
+    else
+        (
+          set -x; cd "$(mktemp -d)" &&
+          OS="$(uname | tr '[:upper:]' '[:lower:]')" &&
+          ARCH="$(uname -m | sed -e 's/x86_64/amd64/' -e 's/\(arm\)\(64\)\?.*/\1\2/' -e 's/aarch64$/arm64/')" &&
+          KREW="krew-${OS}_${ARCH}" &&
+          curl -fsSLO "https://github.com/kubernetes-sigs/krew/releases/latest/download/${KREW}.tar.gz" &&
+          tar zxvf "${KREW}.tar.gz" &&
+          ./"${KREW}" install krew
+        )
+    fi
+
+    # Add krew to PATH for current session
+    export PATH="${KREW_ROOT:-$HOME/.krew}/bin:$PATH"
+
+    # Upgrade krew itself and all installed plugins to the latest release
+    krew_retry upgrade
+
+    krew_retry install ctx
+    krew_retry install ns
+}
+
+# https://github.com/rios0rios0/terra
+# https://terragrunt.gruntwork.io/docs/getting-started/install/
+# https://developer.hashicorp.com/terraform/install
+#
+# `terra` is the cross-platform launcher that pins and fetches the matching
+# `terraform`/`terragrunt` versions per project. Letting it own the install
+# replaces the previous one-off `install_terraform` (HashiCorp apt repo) and
+# `install_terragrunt` (direct GitHub release download) functions and keeps
+# Linux/WSL aligned with Android, where this has always been the only path.
+# `terra update` itself downloads the matching `terraform`/`terragrunt`
+# binaries; on Linux they are vanilla `GOOS=linux` Go executables that run
+# natively under glibc, so no `termux-etc-seccomp`-style wrapping is needed
+# (that part is Android-only and lives in `run_after_android-003-wrap-terra-clis.sh`).
+install_terra() {
+    if command -v terra &>/dev/null; then
+        echo "[configure-deps] terra is already installed, skipping" >&2
+    else
+        local installer
+        local status
+
+        installer="$(mktemp)"
+        if ! curl -fsSL https://raw.githubusercontent.com/rios0rios0/terra/main/install.sh -o "$installer"; then
+            echo "[configure-deps] ERROR: failed to download terra installer" >&2
+            rm -f "$installer"
+            return 1
+        fi
+
+        bash "$installer"
+        status=$?
+        rm -f "$installer"
+        if [ "$status" -ne 0 ]; then return "$status"; fi
+    fi
+
+    # Keep terra itself up to date — `terra update` only refreshes
+    # terraform/terragrunt and emits a warning when a newer terra exists.
+    # `--force` skips the interactive prompt.
+    terra self-update --force || echo "[configure-deps] WARN: terra self-update failed; continuing" >&2
+
+    # `terra update` (alias of `install`) auto-answers its y/N prompts for newer
+    # terraform/terragrunt versions only through TERRA_ASSUME_YES=true: since
+    # terra 1.16.10 it skips the prompt whenever stdin is not a terminal -- a
+    # pipe included -- so `yes y` alone made every unattended apply report
+    # "Non-interactive session - skipping update" and download nothing; the
+    # variable the warning names is the answer. The pipe stays for a terra older
+    # than 1.16.10 (self-update above fails on an offline machine), whose prompt
+    # does read stdin.
+    yes y | TERRA_ASSUME_YES=true terra update
+}
+
+# https://github.com/pyenv/pyenv
+install_pyenv() {
+    local python_version="3.13.2"
+
+    if [[ ! -d "$HOME/.pyenv" ]]; then
+        curl https://pyenv.run | bash
+    else
+        echo "[configure-deps] pyenv is already installed, skipping clone" >&2
+    fi
+
+    # Source pyenv to make it available in the current shell
+    export PYENV_ROOT="$HOME/.pyenv"
+    export PATH="$PYENV_ROOT/bin:$PATH"
+    eval "$(pyenv init -)"
+
+    # https://github.com/pyenv/pyenv/wiki#suggested-build-environment
+    sudo apt install --no-install-recommends --yes build-essential libssl-dev zlib1g-dev \
+      libbz2-dev libreadline-dev libsqlite3-dev curl git \
+      libncursesw5-dev xz-utils tk-dev libxml2-dev libxmlsec1-dev libffi-dev liblzma-dev
+
+    if pyenv versions --bare 2>/dev/null | grep -qx "$python_version"; then
+        echo "[configure-deps] Python $python_version is already installed, skipping build" >&2
+    else
+        pyenv install "$python_version"
+    fi
+    pyenv global "$python_version"
+
+    # Rehash to make pyenv/pip available
+    eval "$(pyenv init -)"
+
+    # A Python build ships the pip that was current at its release (3.13.2 came with 24.3.1), so
+    # every `pip install` after this ended with "A new release of pip is available". It runs on
+    # every pass, so a Python that was already installed is upgraded too. Only this interpreter's
+    # pip moves; pipx keeps its own for the virtualenvs it manages.
+    python -m pip install --upgrade pip || echo "[configure-deps] WARN: pip upgrade failed; continuing" >&2
+}
+
+# https://docs.flutter.dev/install/manual
+#
+# The SDK is the official Linux x64 tarball, resolved from Flutter's own releases manifest
+# the way `install_gvm` resolves Go from go.dev: `current_release.stable` names a hash, and
+# the matching entry carries the archive path and its SHA-256, so the download is pinned to
+# what Google published rather than to a version this file would have to be bumped for.
+#
+# It lands in ~/.local/share/flutter -- beside `zinit` and the hand-installed
+# `dart-sdk` it replaces -- and is reached through two symlinks in ~/.local/bin rather than a
+# PATH entry. A PATH entry would have to win against ~/.local/bin in BOTH `.zshenv` and
+# `.zshrc`, which prepend it independently, and a `dart` there that is not the Flutter one
+# is exactly what `flutter doctor` warns about: two Dart SDKs whose versions drift. The
+# SDK's own `bin/flutter` and `bin/dart` resolve symlinks before locating the SDK, so the
+# links are the supported shape. An existing ~/.local/bin/dart pointing anywhere else is
+# repointed, with a line saying so.
+#
+# `bin/cache` is populated on the first run and by `precache`; `--web` is the one platform
+# this machine builds for, and the Android toolchain, Chrome and the Linux desktop toolchain
+# `flutter doctor` goes on listing are deliberately not installed here.
+install_flutter() {
+    local flutter_root="$HOME/.local/share/flutter"
+    local manifest_url="https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json"
+    local manifest version archive sha256 base_url
+
+    # Flutter publishes a Linux SDK for x64 only -- the manifest's every entry is `dart_sdk_arch:
+    # x64` -- so on any other host the archive would download, verify, extract and plant its
+    # links before `precache` died with an exec-format error, and `verify` would then re-run this
+    # whole 45-120 minute script on every apply over a platform upstream does not ship. Skipped
+    # with a warning rather than failed, the way the Android installer skips GVM: an arm64 host
+    # (WSL2 on an ARM Windows device is the realistic one) is not a broken machine.
+    if [[ "$(uname -m)" != "x86_64" ]]; then
+        echo "[configure-deps] WARN: Flutter publishes no Linux $(uname -m) SDK; skipping" >&2
+        return 0
+    fi
+
+    manifest="$(curl -fsSL "$manifest_url")" || {
+        echo "[configure-deps] ERROR: failed to download the Flutter releases manifest from $manifest_url" >&2
+        return 1
+    }
+    IFS=$'\t' read -r version archive sha256 base_url < <(jq -r '
+        .base_url as $base
+        | .current_release.stable as $hash
+        | .releases[]
+        | select(.hash == $hash and .channel == "stable")
+        | [.version, .archive, .sha256, $base]
+        | @tsv' <<<"$manifest")
+    if [[ -z "$version" || -z "$archive" || -z "$sha256" || -z "$base_url" ]]; then
+        echo "[configure-deps] ERROR: the Flutter releases manifest names no stable release" >&2
+        return 1
+    fi
+    echo "[configure-deps] latest stable Flutter resolved: $version" >&2
+
+    # Read from `bin/cache/flutter.version.json`, not from the top-level `version` file: 3.47
+    # ships with `omit-legacy-version-file` on, so that file does not exist, and an empty read
+    # here sent every apply back through the 1.4 GB download (measured: 3m33s per re-run). The
+    # JSON is written by the tool on its first run, which this function performs below, so it is
+    # absent only on an SDK that was extracted and never started -- reinstalling that is right.
+    local installed=""
+    if [[ -x "$flutter_root/bin/flutter" ]]; then
+        installed="$(jq -r '.frameworkVersion // empty' "$flutter_root/bin/cache/flutter.version.json" 2>/dev/null)"
+    fi
+
+    if [[ "$installed" == "$version" ]]; then
+        echo "[configure-deps] Flutter $version is already installed, skipping" >&2
+    elif [[ -n "$installed" ]] && "$flutter_root/bin/flutter" upgrade --force; then
+        # The tarball is a git checkout on the stable branch, so an installed SDK moves to
+        # the next stable in place -- a fetch of what changed, not another 1.4 GB.
+        #
+        # The version cache is dropped and rebuilt afterwards rather than trusted: the tool
+        # rewrites `flutter.version.json` only when the git revision it caches against changed,
+        # so a marker that was stale for any other reason survives an `upgrade` that found
+        # nothing to do, and this branch would run again on every apply while logging an
+        # upgrade "from X to X" (measured, with the marker edited by hand).
+        rm -f "$flutter_root/bin/cache/flutter.version.json"
+        "$flutter_root/bin/flutter" --version >/dev/null 2>&1
+        echo "[configure-deps] Flutter upgraded from $installed to $(jq -r '.frameworkVersion // empty' "$flutter_root/bin/cache/flutter.version.json" 2>/dev/null)" >&2
+    else
+        [[ -n "$installed" ]] && echo "[configure-deps] WARN: 'flutter upgrade' failed; replacing the SDK from the archive" >&2
+
+        # Cached under $TMPDIR so a run cut off between the download and the extraction --
+        # this is a 45-120 minute script -- resumes from the file instead of the network.
+        # A cached file that does not match the manifest's digest is a different release
+        # (or a truncated download) and is fetched again.
+        local cached
+        cached="${TMPDIR:-/tmp}/$(basename "$archive")"
+        if [[ ! -f "$cached" ]] || ! sha256sum "$cached" | grep -q "^$sha256 "; then
+            echo "[configure-deps] downloading Flutter $version ($archive)..." >&2
+            if ! curl -fL --retry 3 -o "$cached" "$base_url/$archive"; then
+                echo "[configure-deps] ERROR: failed to download $base_url/$archive" >&2
+                rm -f "$cached"
+                return 1
+            fi
+        fi
+        if ! sha256sum "$cached" | grep -q "^$sha256 "; then
+            echo "[configure-deps] ERROR: $cached does not match the SHA-256 the manifest publishes; refusing to install it" >&2
+            rm -f "$cached"
+            return 1
+        fi
+
+        # Extracted beside the destination and renamed into place, so an interrupted
+        # extraction never leaves a half-written tree where `bin/flutter` already exists.
+        local staging="$flutter_root.tmp.$$"
+        rm -rf "$staging"
+        mkdir -p "$staging"
+        if ! tar -xf "$cached" -C "$staging"; then
+            echo "[configure-deps] ERROR: failed to extract $cached" >&2
+            rm -rf "$staging"
+            return 1
+        fi
+        rm -rf "$flutter_root"
+        if ! mv "$staging/flutter" "$flutter_root"; then
+            echo "[configure-deps] ERROR: could not move the extracted SDK into place at $flutter_root" >&2
+            rm -rf "$staging"
+            return 1
+        fi
+        rm -rf "$staging" "$cached"
+        echo "[configure-deps] Flutter $version installed under $flutter_root" >&2
+    fi
+
+    # ~/.local/bin is on PATH in every shell this repository configures; the SDK's own
+    # launchers resolve these links before locating the SDK.
+    mkdir -p "$HOME/.local/bin"
+    local tool link
+    for tool in flutter dart; do
+        link="$HOME/.local/bin/$tool"
+        if [[ -e "$link" || -L "$link" ]] \
+            && [[ "$(readlink -f "$link" 2>/dev/null)" != "$(readlink -f "$flutter_root/bin/$tool")" ]]; then
+            echo "[configure-deps] $link pointed at $(readlink -f "$link" 2>/dev/null || echo '<dangling>'); repointing it at the Flutter SDK's $tool" >&2
+        fi
+        ln -sfn "$flutter_root/bin/$tool" "$link"
+    done
+
+    # Unattended, so the analytics consent prompt is answered here rather than on the first
+    # interactive run; the web artifacts are fetched now for the same reason.
+    "$flutter_root/bin/flutter" --disable-analytics >/dev/null 2>&1 \
+        || echo "[configure-deps] WARN: could not disable Flutter analytics" >&2
+    "$flutter_root/bin/dart" --disable-analytics >/dev/null 2>&1 \
+        || echo "[configure-deps] WARN: could not disable Dart analytics" >&2
+    if ! "$flutter_root/bin/flutter" precache --web; then
+        echo "[configure-deps] ERROR: 'flutter precache --web' failed; the SDK is installed but cannot build for the web yet" >&2
+        return 1
+    fi
+    "$flutter_root/bin/flutter" --version
+}
+
+# https://code.claude.com/docs/en/setup
+#
+# Anthropic's native build, not the npm package. npm 12 blocks the install scripts of global
+# packages by default, and the package's postinstall is what copies the native binary over its
+# `bin/claude.exe` placeholder: without it `claude` is a stub that exits 1, and Claude Code's own
+# updater, which runs a plain `npm install -g`, fails the same way. The native build lives in
+# ~/.local/share/claude behind the launcher ~/.local/bin/claude and updates itself, with no npm
+# involved; install.sh checks it against the SHA-256 in Anthropic's release manifest.
+#
+# The check is on that launcher, not `command -v claude`, so a machine that still has the npm
+# package gets the native build too. The removal script then uninstalls the package, and a
+# failure here fails this installer -- it is called through `verify` -- which stops the apply
+# before that removal can leave the machine without any `claude`.
+install_claude_cli() {
+    if [[ -x "$HOME/.local/bin/claude" ]]; then
+        echo "[configure-deps] Claude Code (native build) is already installed, skipping" >&2
+        return
+    fi
+
+    # On PATH for this call, so `claude install` finds its launcher directory there and prints no
+    # note about adding it to a shell rc file: dot_zshenv.tmpl does that for every later shell.
+    PATH="$HOME/.local/bin:$PATH" run_remote_installer "Claude Code" "https://claude.ai/install.sh" || return 1
+    if [[ ! -x "$HOME/.local/bin/claude" ]]; then
+        echo "[configure-deps] ERROR: the Claude Code installer finished without ~/.local/bin/claude" >&2
+        return 1
+    fi
+}
+
+# https://github.com/rios0rios0/dev-toolkit
+install_dev_toolkit() {
+    if command -v dev &>/dev/null; then
+        echo "[configure-deps] dev-toolkit is already installed, skipping" >&2
+        return
+    fi
+
+    local installer
+    local status
+
+    installer="$(mktemp)"
+    if ! curl -fsSL https://raw.githubusercontent.com/rios0rios0/dev-toolkit/main/install.sh -o "$installer"; then
+        echo "[dev-toolkit] ERROR: failed to download installer" >&2
+        rm -f "$installer"
+        return 1
+    fi
+
+    bash "$installer"
+    status=$?
+    rm -f "$installer"
+
+    return "$status"
+}
+
+# https://cli.github.com/manual/installation
+install_github_cli() {
+    if command -v gh &>/dev/null; then
+        echo "[configure-deps] GitHub CLI is already installed, skipping" >&2
+        return
+    fi
+
+    sudo mkdir -p -m 755 /etc/apt/keyrings
+    curl -fsSL https://cli.github.com/packages/githubcli-archive-keyring.gpg | sudo tee /etc/apt/keyrings/githubcli-archive-keyring.gpg > /dev/null
+    sudo chmod go+r /etc/apt/keyrings/githubcli-archive-keyring.gpg
+
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/githubcli-archive-keyring.gpg] https://cli.github.com/packages stable main" | sudo tee /etc/apt/sources.list.d/github-cli.list > /dev/null
+
+    sudo apt update && sudo apt install --no-install-recommends --yes gh
+}
+
+# https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html
+install_aws_cli() {
+    if command -v aws &>/dev/null && aws --version 2>&1 | grep -q "aws-cli/2\."; then
+        echo "[configure-deps] AWS CLI v2 is already installed, skipping" >&2
+        return
+    fi
+
+    local arch
+    case "$(uname -m)" in
+        x86_64)          arch="x86_64"  ;;
+        aarch64 | arm64) arch="aarch64" ;;
+        *)
+            echo "[aws-cli] ERROR: unsupported architecture: $(uname -m)" >&2
+            return 1
+            ;;
+    esac
+
+    (
+        tmpDir="$(mktemp -d)" || {
+            echo "[aws-cli] ERROR: failed to create temporary directory" >&2
+            exit 1
+        }
+
+        trap 'rm -rf "$tmpDir"' EXIT
+        cd "$tmpDir" || exit 1
+
+        curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-${arch}.zip" -o awscliv2.zip
+        unzip -q awscliv2.zip
+
+        # Use --update when a previous install is present so the script is idempotent.
+        local args=()
+        if [ -d /usr/local/aws-cli ]; then
+            args=(--bin-dir /usr/local/bin --install-dir /usr/local/aws-cli --update)
+        fi
+        sudo ./aws/install "${args[@]}"
+    )
+}
+
+# Make pyenv's managed Python -- and the `pip`/`pipx` that belong to it -- the
+# active one. `run_once_before_*` scripts run before chezmoi applies
+# `dot_zshenv.tmpl`, so PATH does not carry pyenv yet.
+use_pyenv_python() {
+    export PYENV_ROOT="$HOME/.pyenv"
+    export PATH="$PYENV_ROOT/bin:$PATH"
+    eval "$(pyenv init -)"
+}
+
+# https://pipx.pypa.io/
+# pipx gives every Python CLI its own virtualenv, and that isolation is the whole
+# point of installing the applications below through it.
+#
+# `pip install`-ing two applications into one interpreter makes them share a single
+# dependency namespace, and pip resolves each command against only that command's
+# graph -- it does not look at unrelated distributions that are already installed.
+# So the second application silently moves a pin the first one depends on, and pip
+# reports the breakage only after it has written it. Observed here with `pip install
+# oci-cli` pulling `cryptography` up to 50.x, past the `<49` that azure-cli's `msal`
+# declares:
+#
+#   ERROR: pip's dependency resolver does not currently take into account all the
+#   packages that are installed. [...] msal 1.35.0b1 requires cryptography<49,>=2.5,
+#   but you have cryptography 50.0.1 which is incompatible.
+#
+# Pinning around one such collision only defers the next one; separate venvs remove
+# the shared namespace that produces them. `python -m pipx` is used throughout
+# rather than the `pipx` shim: `pip install pipx` places the shim, but it only
+# becomes callable after `pyenv rehash`, which is not guaranteed in a
+# non-interactive script context.
+install_pipx() {
+    use_pyenv_python
+
+    if python -m pip show pipx &>/dev/null; then
+        echo "[configure-deps] pipx is already installed, skipping" >&2
+        return
+    fi
+
+    python -m pip install --upgrade pipx
+    python -m pipx ensurepath
+}
+
+# True when pipx manages an application of this name.
+pipx_has() {
+    python -m pipx list --short 2>/dev/null | grep -q "^$1 "
+}
+
+# Install a Python CLI with pipx, migrating it out of the shared pyenv environment
+# when an earlier revision of this script put it there with `pip install`.
+#
+# $1 is the pipx package, $2 the command it must provide, and the rest are the pip
+# distributions to remove from the shared environment -- strictly the ones that own
+# the console scripts, because those are what `pyenv rehash` turns into shims.
+# Everything else the old route pulled in stays behind as a harmless orphan:
+# uninstalling a closure risks taking packages other tools still import. `oci` is the
+# clearest case -- it is the Oracle SDK, importable by user code, owns no console
+# script, and removing it would buy nothing.
+#
+# Three rules matter, each of them learned from a way this goes wrong quietly:
+#
+#   1. pipx first, and the shared-environment copy is removed only once the
+#      isolated one exists, so a failed download leaves a working CLI behind
+#      rather than none.
+#   2. The entry point is verified to land inside the pipx venv. pipx refuses to
+#      overwrite a command it does not own -- a launcher from a vendor's own
+#      install script, a shim from another tool -- and reports that as a note, not
+#      a failure, so the package installs while its command goes on resolving
+#      somewhere else entirely. `~/.local/bin/oci` was such a launcher, left by
+#      Oracle's install.sh; pipx skipped the symlink, the shared-environment copy
+#      was removed next, and `oci` was one stale venv away from vanishing.
+#      `--force` reclaims the name.
+#   3. `pyenv rehash` after the uninstall is not optional. `$PYENV_ROOT/shims`
+#      sits ahead of `~/.local/bin` on PATH, so a stale shim keeps shadowing the
+#      pipx entry point and the machine goes on running the conflicted copy.
+install_pipx_app() {
+    local app="$1"
+    local binary="$2"
+    shift 2
+    local -a pip_dists=("$@")
+
+    use_pyenv_python
+
+    if pipx_has "$app"; then
+        echo "[configure-deps] $app is already installed via pipx, skipping" >&2
+    elif ! python -m pipx install "$app"; then
+        echo "[configure-deps] ERROR: pipx install $app failed" >&2
+        return 1
+    fi
+
+    if ! pipx_has "$app"; then
+        echo "[configure-deps] ERROR: $app is not registered with pipx after the install" >&2
+        return 1
+    fi
+
+    # An unreadable pipx layout is a verification *failure*, never a pass. Guarding
+    # the comparison on a non-empty `bin_dir` would skip rule 2 silently on a pipx
+    # too old for `pipx environment` (1.1.0), and the uninstall below would then
+    # remove the only working copy -- the exact outcome rule 2 exists to prevent,
+    # reported as success. `install_pipx` returns early once pipx is present, so an
+    # ancient pipx is never upgraded into a newer one either.
+    local bin_dir venvs_dir venv_bin
+    bin_dir="$(python -m pipx environment --value PIPX_BIN_DIR 2>/dev/null)"
+    venvs_dir="$(python -m pipx environment --value PIPX_LOCAL_VENVS 2>/dev/null)"
+    if [[ -z "$bin_dir" || -z "$venvs_dir" ]]; then
+        echo "[configure-deps] ERROR: $app: could not read pipx's directories, so the entry point cannot be verified" >&2
+        echo "[configure-deps] ERROR: $app: leaving the shared-environment copy in place" >&2
+        return 1
+    fi
+
+    # `readlink -f` canonicalises both operands, so a symlinked $HOME does not make
+    # the comparison fail on every apply.
+    venv_bin="$(readlink -f "$venvs_dir/$app/bin/$binary" 2>/dev/null)"
+    if [[ "$(readlink -f "$bin_dir/$binary" 2>/dev/null)" != "$venv_bin" ]]; then
+        echo "[configure-deps] $app: $bin_dir/$binary does not point into the pipx venv, reclaiming it" >&2
+        python -m pipx install --force "$app" || {
+            echo "[configure-deps] ERROR: pipx could not reclaim $bin_dir/$binary for $app" >&2
+            return 1
+        }
+    fi
+
+    local dist
+    local -a stale=()
+    for dist in "${pip_dists[@]}"; do
+        if python -m pip show "$dist" &>/dev/null; then
+            stale+=("$dist")
+        fi
+    done
+    [[ "${#stale[@]}" -eq 0 ]] && return 0
+
+    # A failed uninstall is fatal rather than a warning: the shared environment keeps
+    # its console script, `pyenv rehash` keeps the shim, and `$PYENV_ROOT/shims`
+    # precedes `~/.local/bin`, so every later shell would go on running the
+    # conflicted copy while this script claimed the CLI was isolated.
+    echo "[configure-deps] $app: removing the shared-environment copy (${stale[*]})" >&2
+    if ! python -m pip uninstall --yes "${stale[@]}" >&2; then
+        echo "[configure-deps] ERROR: $app: failed to remove ${stale[*]} from the pyenv environment;" >&2
+        echo "[configure-deps] ERROR: $app: its shim still shadows the pipx entry point" >&2
+        return 1
+    fi
+    pyenv rehash
+}
+
+# https://pypi.org/project/azure-cli/
+# Extensions are unaffected by the move to pipx: `az extension add` writes to
+# ~/.azure/cliextensions, which is outside the interpreter either way.
+install_azure_cli() {
+    install_pipx_app azure-cli az azure-cli
+}
+
+# https://docs.oracle.com/en-us/iaas/Content/API/SDKDocs/cliinstall.htm
+install_oci_cli() {
+    install_pipx_app oci-cli oci oci-cli
+}
+
+# https://docs.gitguardian.com/ggshield-docs/getting-started
+install_ggshield() {
+    use_pyenv_python
+
+    if pipx_has ggshield; then
+        # ggshield prints "A new version of ggshield has been released" on
+        # every invocation when out of date. Auto-upgrade keeps it current.
+        echo "[configure-deps] ggshield is already installed, upgrading via pipx" >&2
+        python -m pipx upgrade ggshield || echo "[configure-deps] WARN: pipx upgrade ggshield failed; continuing" >&2
+    else
+        python -m pipx install ggshield
+    fi
+
+    if ! pipx_has ggshield; then
+        echo "[configure-deps] ERROR: ggshield installation failed" >&2
+        exit 1
+    fi
+}
+
+# https://docs.astral.sh/ruff/
+#
+# `ruff` is a self-contained Rust binary distributed by Astral, so we install
+# it via the upstream `install.sh` (drops the binary into `~/.cargo/bin/ruff`
+# or `~/.local/bin/ruff` depending on the host). This replaces the previous
+# `pipx install ruff` route, which:
+#   1. Required a working Python + pipx toolchain.
+#   2. Was fragile across pipx versions — pre-`0.15` pipx writes metadata
+#      formats that newer pipx refuses to manage, leaving an unreachable
+#      venv on disk with no `~/.local/bin/ruff` shim.
+# Debian/Ubuntu apt repositories are not a viable alternative: only `sid` and
+# `plucky` ship a `ruff` package at all, and both pin `0.0.291+dfsg1-4` (Aug
+# 2023) — three years behind upstream. The `install.sh` route always pulls
+# the matching latest release.
+install_ruff() {
+    # Skip-check covers both "already on PATH" and "installed but PATH not yet
+    # refreshed" (Astral writes to `~/.local/bin/ruff` by default — that path
+    # is added to `PATH` by `dot_zshenv.tmpl`, but `run_once_before_*` runs
+    # before chezmoi applies files, so a fresh install in this same session
+    # may not be on PATH yet).
+    if command -v ruff &>/dev/null \
+        || [ -x "$HOME/.local/bin/ruff" ] \
+        || [ -x "$HOME/.cargo/bin/ruff" ]; then
+        echo "[configure-deps] ruff is already installed, skipping" >&2
+        return
+    fi
+
+    # Mirror the `install_dev_toolkit` pattern: download to a
+    # temp file and check the exit status explicitly. `curl ... | sh` would
+    # mask download failures because this file doesn't enable `pipefail`, so
+    # a 4xx/5xx from `astral.sh` would silently leave nothing installed while
+    # the function reports success.
+    local installer
+    local status
+
+    installer="$(mktemp)"
+    if ! curl -fsSL https://astral.sh/ruff/install.sh -o "$installer"; then
+        echo "[configure-deps] ERROR: failed to download ruff installer" >&2
+        rm -f "$installer"
+        return 1
+    fi
+
+    # Astral's installer is POSIX `sh` (dash-tested per its shebang comment).
+    sh "$installer"
+    status=$?
+    rm -f "$installer"
+    if [ "$status" -ne 0 ]; then
+        echo "[configure-deps] ERROR: ruff installer exited with status $status" >&2
+        return "$status"
+    fi
+
+    # Belt-and-suspenders: verify the binary actually landed somewhere we can
+    # find it, in case the installer "succeeded" against a partial/corrupt
+    # download. Without this, future invocations of `make lint-python` would
+    # still fail with `ruff: command not found` even though this function
+    # returned cleanly.
+    if ! command -v ruff &>/dev/null \
+        && [ ! -x "$HOME/.local/bin/ruff" ] \
+        && [ ! -x "$HOME/.cargo/bin/ruff" ]; then
+        echo "[configure-deps] ERROR: ruff installer reported success but no binary found on PATH or in ~/.local/bin / ~/.cargo/bin" >&2
+        return 1
+    fi
+}
+
+# https://github.com/mikefarah/yq
+# mikefarah's yq, the Go one that `make lint-syntax` and CI call as `yq eval`. Kali's apt package
+# of the same name is a different tool -- kislyuk's Python wrapper around jq, `yq 3.x` -- which
+# has no `eval`, so on a machine that took it from apt every YAML file failed the lint whatever
+# its content. That package is tombstoned in run_onchange_after_linux-006-remove-dependencies,
+# and this binary lands in ~/.local/bin, ahead of /usr/bin on PATH in any case.
+#
+# Pinned like npiperelay. To bump it, take both builds' SHA-256 from the new release's `checksums`
+# file -- its columns are the algorithms `checksums_hashes_order` lists, SHA-256 among them -- and
+# change the three values together; the version check below then replaces the installed binary.
+install_yq() {
+    local version="4.54.1"
+    local arch sha256
+    case "$(uname -m)" in
+        x86_64) arch="amd64" sha256="8e34fc298390875de416e6a4afcb8cabeceb25d9aa8506c1a2f9353cf702ea5f" ;;
+        aarch64) arch="arm64" sha256="189088da0c6429ec5178dfaab1a114805f6cab0b61b165ab236efedf1d57a71b" ;;
+        *)
+            echo "[configure-deps] ERROR: no yq build is pinned for $(uname -m)" >&2
+            return 1
+            ;;
+    esac
+
+    # Not `command -v yq`: that finds the Python yq this replaces and would skip the install.
+    local target="$HOME/.local/bin/yq"
+    if [[ -x "$target" ]] && "$target" --version 2>/dev/null | grep -qF "version v$version"; then
+        echo "[configure-deps] yq $version is already installed, skipping" >&2
+        return
+    fi
+
+    local download
+    download="$(mktemp)"
+    if ! curl --proto '=https' --proto-redir '=https' -fsSL -o "$download" \
+        "https://github.com/mikefarah/yq/releases/download/v$version/yq_linux_$arch"; then
+        echo "[configure-deps] ERROR: failed to download yq $version" >&2
+        rm -f "$download"
+        return 1
+    fi
+    if ! echo "$sha256  $download" | sha256sum --check --status; then
+        echo "[configure-deps] ERROR: the yq $version download does not match its pinned SHA-256" >&2
+        rm -f "$download"
+        return 1
+    fi
+
+    mkdir -p "$HOME/.local/bin"
+    if ! install -m 0755 "$download" "$target"; then
+        echo "[configure-deps] ERROR: could not install yq into $target" >&2
+        rm -f "$download"
+        return 1
+    fi
+    rm -f "$download"
+
+    if ! "$target" --version 2>/dev/null | grep -qF "version v$version"; then
+        echo "[configure-deps] ERROR: $target does not report yq $version after the install" >&2
+        return 1
+    fi
+}
+
+# https://github.com/atuinsh/atuin
+# Atuin, which records every interactive zsh's commands and syncs them, end-to-end encrypted, with
+# the server .chezmoidata/atuin.yaml names; see CLAUDE.md, "Shell History (Atuin)". The release
+# tarball, not upstream's installer: that one is a script piped into sh that also edits the
+# shell's rc files, which chezmoi owns. Termux takes the same release from its `atuin` package.
+#
+# Pinned like yq. To bump it, take both builds' SHA-256 from the new release's `.sha256` files --
+# they match the digests GitHub lists for the assets -- and move the server image in
+# local-services/atuin/compose.yaml to the same release.
+install_atuin() {
+    local version="18.24.2"
+    local triple sha256
+    case "$(uname -m)" in
+        x86_64) triple="x86_64-unknown-linux-gnu" sha256="005a4953f2fe96d4506fee7d926de73ec8cf64c89b2a07acd39bfa4fd88c0449" ;;
+        aarch64) triple="aarch64-unknown-linux-gnu" sha256="5ec6cc8bd3889b616970cc1fa1ede46b5608da693a0bb81c04fbb48ed63967ab" ;;
+        *)
+            echo "[configure-deps] ERROR: no Atuin build is pinned for $(uname -m)" >&2
+            return 1
+            ;;
+    esac
+
+    # `-V` prints "atuin <version>" alone; `--version` adds the commit.
+    local target="$HOME/.local/bin/atuin"
+    if [[ -x "$target" && "$("$target" -V 2>/dev/null)" == "atuin $version" ]]; then
+        echo "[configure-deps] Atuin $version is already installed, skipping" >&2
+        return
+    fi
+
+    local workdir
+    workdir="$(mktemp -d)"
+    if ! curl --proto '=https' --proto-redir '=https' -fsSL -o "$workdir/atuin.tar.gz" \
+        "https://github.com/atuinsh/atuin/releases/download/v$version/atuin-$triple.tar.gz"; then
+        echo "[configure-deps] ERROR: failed to download Atuin $version" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+    if ! echo "$sha256  $workdir/atuin.tar.gz" | sha256sum --check --status; then
+        echo "[configure-deps] ERROR: the Atuin $version download does not match its pinned SHA-256" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+    if ! tar -xzf "$workdir/atuin.tar.gz" -C "$workdir" "atuin-$triple/atuin"; then
+        echo "[configure-deps] ERROR: the Atuin $version archive holds no atuin-$triple/atuin" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+
+    mkdir -p "$HOME/.local/bin"
+    if ! install -m 0755 "$workdir/atuin-$triple/atuin" "$target"; then
+        echo "[configure-deps] ERROR: could not install Atuin into $target" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+    rm -rf "$workdir"
+
+    if [[ "$("$target" -V 2>/dev/null)" != "atuin $version" ]]; then
+        echo "[configure-deps] ERROR: $target does not report Atuin $version after the install" >&2
+        return 1
+    fi
+}
+
+# https://github.com/digitalocean/doctl
+# doctl, DigitalOcean's CLI. The release tarball, which holds the static `doctl` binary alone:
+# Kali packages no doctl, and the snap DigitalOcean documents needs a snapd Kali does not install.
+#
+# Pinned like yq. doctl's releases are immutable on GitHub, so an asset is never replaced under
+# its tag and a pin stays valid until it is bumped. To bump it, take both builds' SHA-256 from the
+# new release's `doctl-<version>-checksums.sha256`, which match the digests GitHub lists for the
+# assets; the version check below then replaces the installed binary.
+install_doctl() {
+    local version="2.3.0"
+    local arch sha256
+    case "$(uname -m)" in
+        x86_64) arch="amd64" sha256="782f720843364bfe5e7eaffa561af7685987ec3658510faa64ec330c5ea87a3c" ;;
+        aarch64) arch="arm64" sha256="5d90101beb19022f04d47af786f9de4019c17da3ffbb6eb1bd251b3e50aa42c9" ;;
+        *)
+            echo "[configure-deps] ERROR: no doctl build is pinned for $(uname -m)" >&2
+            return 1
+            ;;
+    esac
+
+    # `doctl version` prints "doctl version <version>-release" on its first line. It also asks
+    # GitHub for the latest release, through an HTTP client with no timeout (doctl's own doit.go
+    # says so), so each call is bounded: a lookup that stalls must not hold up this installer.
+    local target="$HOME/.local/bin/doctl"
+    if [[ -x "$target" && "$(timeout 30 "$target" version 2>/dev/null | head -n 1)" == "doctl version $version-release" ]]; then
+        echo "[configure-deps] doctl $version is already installed, skipping" >&2
+        return
+    fi
+
+    local workdir
+    workdir="$(mktemp -d)"
+    if ! curl --proto '=https' --proto-redir '=https' -fsSL -o "$workdir/doctl.tar.gz" \
+        "https://github.com/digitalocean/doctl/releases/download/v$version/doctl-$version-linux-$arch.tar.gz"; then
+        echo "[configure-deps] ERROR: failed to download doctl $version" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+    if ! echo "$sha256  $workdir/doctl.tar.gz" | sha256sum --check --status; then
+        echo "[configure-deps] ERROR: the doctl $version download does not match its pinned SHA-256" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+    if ! tar -xzf "$workdir/doctl.tar.gz" -C "$workdir" doctl; then
+        echo "[configure-deps] ERROR: the doctl $version archive holds no doctl" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+
+    mkdir -p "$HOME/.local/bin"
+    if ! install -m 0755 "$workdir/doctl" "$target"; then
+        echo "[configure-deps] ERROR: could not install doctl into $target" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+    rm -rf "$workdir"
+
+    if [[ "$(timeout 30 "$target" version 2>/dev/null | head -n 1)" != "doctl version $version-release" ]]; then
+        echo "[configure-deps] ERROR: $target does not report doctl $version after the install" >&2
+        return 1
+    fi
+}
+
+# https://github.com/terraform-linters/tflint
+# TFLint, which `make lint` runs as a bare `tflint` in the Terraform repositories (the pipelines
+# repository's makefiles/terra.mk). terra fetches Terraform and Terragrunt but not it, and Kali
+# packages none. The release zip, which holds the `tflint` binary alone: upstream's documented
+# install is its install_linux.sh, fetched from the `master` branch and piped into bash.
+#
+# Pinned to what CI installs, so a workstation lints with the TFLint the pipelines run: the version
+# and both digests are the pipelines repository's global/scripts/shared/pinned-versions.sh
+# (`TFLINT_PINNED_VERSION`, `TFLINT_SHA256_AMD64`, `TFLINT_SHA256_ARM64`), taken from the release's
+# checksums.txt, which match the digests GitHub lists for the assets. TFLint's releases are
+# immutable on GitHub, so an asset is never replaced under its tag. To bump it, move the three
+# values to what that file pins; the version check below then replaces the installed binary.
+install_tflint() {
+    local version="0.66.0"
+    local arch sha256
+    case "$(uname -m)" in
+        x86_64) arch="amd64" sha256="22be11cadc25cd02401e94c0ccc91aa63467debb8485c2a755d98f4c0a9d1e2e" ;;
+        aarch64) arch="arm64" sha256="1105a0a5ddee7cdac7957a3475571a946b839192ea1bc0c722c6c4686001067e" ;;
+        *)
+            echo "[configure-deps] ERROR: no TFLint build is pinned for $(uname -m)" >&2
+            return 1
+            ;;
+    esac
+
+    # `--version` prints "TFLint version <version>" on its first line, before it reads any config.
+    # It also asks GitHub for the latest release (bounded at 3 s, cached for 48 h), which a check of
+    # the installed binary has no use for, so TFLINT_DISABLE_VERSION_CHECK turns that lookup off.
+    # Not `command -v tflint`: a TFLint elsewhere on PATH, at another version, would skip the pin.
+    local target="$HOME/.local/bin/tflint"
+    if [[ -x "$target" && "$(TFLINT_DISABLE_VERSION_CHECK=1 "$target" --version 2>/dev/null | head -n 1)" == "TFLint version $version" ]]; then
+        echo "[configure-deps] TFLint $version is already installed, skipping" >&2
+        return
+    fi
+
+    local workdir
+    workdir="$(mktemp -d)"
+    if ! curl --proto '=https' --proto-redir '=https' -fsSL -o "$workdir/tflint.zip" \
+        "https://github.com/terraform-linters/tflint/releases/download/v$version/tflint_linux_$arch.zip"; then
+        echo "[configure-deps] ERROR: failed to download TFLint $version" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+    if ! echo "$sha256  $workdir/tflint.zip" | sha256sum --check --status; then
+        echo "[configure-deps] ERROR: the TFLint $version download does not match its pinned SHA-256" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+    # unzip is in the requirements at the top of this script.
+    if ! unzip -q "$workdir/tflint.zip" tflint -d "$workdir"; then
+        echo "[configure-deps] ERROR: could not unpack tflint from the TFLint $version archive" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+
+    mkdir -p "$HOME/.local/bin"
+    if ! install -m 0755 "$workdir/tflint" "$target"; then
+        echo "[configure-deps] ERROR: could not install TFLint into $target" >&2
+        rm -rf "$workdir"
+        return 1
+    fi
+    rm -rf "$workdir"
+
+    if [[ "$(TFLINT_DISABLE_VERSION_CHECK=1 "$target" --version 2>/dev/null | head -n 1)" != "TFLint version $version" ]]; then
+        echo "[configure-deps] ERROR: $target does not report TFLint $version after the install" >&2
+        return 1
+    fi
+}
+
+# https://github.com/rios0rios0/aisync
+# `aisync` syncs AI assistant rules/agents/skills across AI assistant home
+# directories such as `~/.claude/`.
+# It replaces the legacy `run_after_*-install-ai-rules.*` scripts that used to curl
+# `install-rules.sh` from `rios0rios0/guide` on every chezmoi apply.
+#
+# On Linux/WSL we fetch the upstream `install.sh` (same shape as
+# `install_dev_toolkit` and what `terra` ships) instead of `go install`-ing from
+# source. The pre-built `linux-<arch>` Go binary runs natively under glibc — no
+# Termux-style `/etc/*` redirection or seccomp suppression is needed — and
+# avoids requiring a working `go` toolchain on this host.
+install_aisync() {
+    if command -v aisync &>/dev/null; then
+        echo "[configure-deps] aisync is already installed, skipping" >&2
+    else
+        run_remote_installer "aisync" "https://raw.githubusercontent.com/rios0rios0/aisync/main/install.sh" || return
+    fi
+
+    # Keep aisync itself up to date, as install_terra does with terra: the installer above runs
+    # only when aisync is missing, so without this a machine stays on the release it first got.
+    # `--force` skips the interactive prompt. ~/.local/bin, where install.sh puts it, is on PATH
+    # for this call, since a first install runs before any shell put it there.
+    PATH="$HOME/.local/bin:$PATH" aisync self-update --force ||
+        echo "[configure-deps] WARN: aisync self-update failed; continuing" >&2
+}
+
+# https://github.com/rios0rios0/autobump
+# `autobump` bumps a repository's version and turns its `[Unreleased]` entries -- or its chlog
+# fragments, which it reads without chlog itself -- into a release. Installed like `aisync`: the
+# upstream `install.sh` downloads the pre-built `linux-<arch>` binary of the latest release into
+# ~/.local/bin.
+install_autobump() {
+    if command -v autobump &>/dev/null; then
+        echo "[configure-deps] autobump is already installed, skipping" >&2
+    else
+        run_remote_installer "autobump" "https://raw.githubusercontent.com/rios0rios0/autobump/main/install.sh" || return
+    fi
+
+    # Keep autobump itself up to date, as install_aisync does with aisync: the installer above runs
+    # only when autobump is missing, so without this a machine stays on the release it first got
+    # and misses upstream fixes. `--force` skips the interactive prompt. ~/.local/bin, where
+    # install.sh puts it, is on PATH for this call, since a first install runs before any shell put
+    # it there.
+    PATH="$HOME/.local/bin:$PATH" autobump self-update --force ||
+        echo "[configure-deps] WARN: autobump self-update failed; continuing" >&2
+}
+
+# https://github.com/rios0rios0/ccswitch
+# `ccswitch` monitors Claude Code usage and rotates between backup Claude accounts
+# when the active account's limits are exhausted. Installed like `aisync`: fetch the
+# upstream `install.sh`, which downloads the pre-built `linux-<arch>` binary into
+# ~/.local/bin. The shell integration (claude wrapper + daemon start) lives in
+# `dot_zshrc.tmpl`.
+install_ccswitch() {
+    if command -v ccswitch &>/dev/null; then
+        echo "[configure-deps] ccswitch is already installed, skipping" >&2
+        return
+    fi
+
+    local installer
+    local status
+
+    installer="$(mktemp)"
+    if ! curl --proto '=https' -fsSL https://raw.githubusercontent.com/rios0rios0/ccswitch/main/install.sh -o "$installer"; then
+        echo "[configure-deps] ERROR: failed to download ccswitch installer" >&2
+        rm -f "$installer"
+        return 1
+    fi
+
+    bash "$installer"
+    status=$?
+    rm -f "$installer"
+
+    return "$status"
+}
+
+# https://developer.atlassian.com/cloud/acli/guides/install-linux/
+# Atlassian only publishes a rolling `latest` endpoint (no versioned URLs, no checksums/signatures),
+# so pinning or cryptographic verification is not possible upstream; the install tracks the latest
+# stable channel officially recommended by Atlassian.
+install_acli() {
+    if command -v acli &>/dev/null; then
+        echo "[configure-deps] acli is already installed, skipping" >&2
+        return
+    fi
+
+    local arch
+    case "$(uname -m)" in
+        x86_64)          arch="amd64" ;;
+        aarch64 | arm64) arch="arm64" ;;
+        *)
+            echo "[acli] ERROR: unsupported architecture: $(uname -m)" >&2
+            return 1
+            ;;
+    esac
+
+    (
+        tmpDir="$(mktemp -d)" || {
+            echo "[acli] ERROR: failed to create temporary directory" >&2
+            exit 1
+        }
+
+        trap 'rm -rf "$tmpDir"' EXIT
+        cd "$tmpDir" || exit 1
+
+        curl -fsSL "https://acli.atlassian.com/linux/latest/acli_linux_${arch}.tar.gz" -o acli.tar.gz
+        # The archive nests the binary under `acli_<version>-stable_linux_<arch>/acli`,
+        # so strip the versioned top-level directory to extract the binary directly.
+        tar -xzf acli.tar.gz --strip-components=1
+        sudo install -m 0755 acli /usr/local/bin/acli
+    )
+}
+
+# https://www.speedtest.net/apps/cli
+install_speedtest_cli() {
+    if command -v speedtest &>/dev/null; then
+        echo "[configure-deps] speedtest is already installed, skipping" >&2
+        return
+    fi
+
+    curl -s https://packagecloud.io/install/repositories/ookla/speedtest-cli/script.deb.sh | sudo os=debian dist=bookworm bash
+    sudo apt install --no-install-recommends --yes speedtest
+}
+
+# change the default shell to zsh once Oh My Zsh is in place, so that new terminal
+# sessions start in zsh; `install_oh_my_zsh` returns non-zero when the download
+# failed, which keeps the current shell. sudo usermod is used to avoid an
+# interactive password prompt from chsh
+install_oh_my_zsh && sudo usermod --shell "$(which zsh)" "$USER"
+install_gvm || exit 1
+install_kubectl
+install_krew
+install_terra
+install_sdkman
+install_pyenv
+
+# Installers whose outcome this script verifies rather than assumes. A `return 1`
+# inside one of them is otherwise invisible: this script has no `set -e`, so
+# execution falls through to the next installer and the final command decides the
+# exit status. `verify` records the failure and `exit`s non-zero at the very end.
+#
+# Both halves matter. Collecting rather than aborting keeps one broken installer
+# from skipping the dozen that follow, in a script that takes 45-120 minutes.
+# Exiting non-zero is what makes a failure self-healing: chezmoi records a
+# `run_once_` script's state only on success, so the next `chezmoi apply` retries
+# the whole installer instead of leaving a half-migrated machine reporting success.
+verified_failures=()
+verify() {
+    "$@" || verified_failures+=("$1")
+}
+
+# Verified, and first, because every npm installer below needs its Node.js: a new LTS that did
+# not install, or a global package that did not come across from the version before it, fails
+# the run once, and a marker in $NVM_DIR makes the retry carry the packages over again. A retry
+# that fails too only warns, so that one package that can never install does not re-run this
+# installer on every apply (see `lts_switch_failed` in the install library).
+verify install_nvm
+
+# Flutter is resolved and downloaded here rather than by a version manager, so it is verified
+# like the other downloaders: a manifest that could not be read, an archive whose digest does
+# not match, or a `precache` that did not finish must fail the run, not leave a half-installed
+# SDK that `flutter --version` happens to answer for.
+verify install_flutter
+
+# Verified because the removal script uninstalls Claude Code's npm package after this: a native
+# build that failed to install must stop the apply first (see the function).
+verify install_claude_cli
+install_ccswitch
+install_sentry_cli
+install_neon_cli
+install_dev_toolkit
+
+# pipx backs every Python CLI below, so it is bootstrapped before the first one
+verify install_pipx
+
+install_github_cli
+install_aws_cli
+verify install_azure_cli
+install_fly_cli
+# The ocode fork build (`run_after_linux-006-build-ocode.sh`) runs on bun.
+verify install_bun
+verify install_oci_cli
+# DigitalOcean's CLI, a pinned release download like yq's (see the function).
+verify install_doctl
+# TFLint, which `make lint` runs in the Terraform repositories, pinned to CI's (see the function).
+verify install_tflint
+
+install_ggshield
+install_ruff
+# mikefarah's yq; Kali's apt `yq` is a different tool (see the function).
+verify install_yq
+# Atuin keeps the shell history; without it zsh records none (see the function).
+verify install_atuin
+install_aisync
+install_autobump
+# chlog writes the changelog fragments AutoBump releases; built with the Go install_gvm set up
+# (lib-install-deps.sh).
+verify install_chlog
+
+install_acli
+
+install_speedtest_cli
+
+if [[ "${#verified_failures[@]}" -gt 0 ]]; then
+    echo "[configure-deps] ERROR: these installers failed: ${verified_failures[*]}" >&2
+    echo "[configure-deps] ERROR: the next 'chezmoi apply' will re-run this script" >&2
+    exit 1
+fi
+# =========================================================================================================

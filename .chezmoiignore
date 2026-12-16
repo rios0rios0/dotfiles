@@ -1,0 +1,148 @@
+# Common files (ignored on all systems)
+.docs
+.editorconfig
+.github
+.shellcheckrc
+# AGENTS.md (and CLAUDE.md below) are the repository's, for agents working on the dotfiles.
+# ~/AGENTS.md is another file, the agent guide for each machine, which the write-home-agents
+# scripts render from .chezmoitemplates/home-agents.md: this list matches targets, so ignoring the
+# repository's AGENTS.md ignores any other source of ~/AGENTS.md too (see "The Home AGENTS.md" in
+# AGENTS.md). No ~/CLAUDE.md is written at all.
+AGENTS.md
+CHANGELOG.md
+CLAUDE.md
+CONTRIBUTING.md
+LICENSE
+Makefile
+README.md
+docs
+local-services
+
+{{- /* Windows-specific files – these are only useful on Windows. When not on Windows, ignore them. */ -}}
+{{- if ne .chezmoi.os "windows" }}
+.chezmoiscripts/windows-*.ps1
+.wslconfig
+.config/powershell
+.aws
+.azure
+AppData
+.oh-my-posh.json
+.wakatime.cfg
+{{- end }}
+
+{{- /* Claude Code's ~/.claude. Linux gets only the look: settings.json, which carries it there,
+     and the status line script it runs. The trust dialog in .claude.json serves Android, which
+     gets no status line: it is a bash script that forks jq on every redraw. Windows gets neither
+     ~/.claude nor ~/.claude.json, because Claude Code is no longer installed there. The AI
+     content in ~/.claude -- CLAUDE.md, rules, agents, commands and skills -- is aisync's, not
+     chezmoi's: see "AI Rules Sync" in CLAUDE.md. dot_claude/modify_settings.json holds the look. */ -}}
+{{- if eq .chezmoi.os "linux" }}
+.claude/.claude.json
+{{- else if eq .chezmoi.os "android" }}
+.claude/statusline-command.sh
+{{- else }}
+.claude
+.claude.json
+{{- end }}
+
+{{- /* Files shared between Windows and Android.
+     They are only needed on these systems, so ignore them on all others (i.e. on Linux). */ -}}
+{{- if not (or (eq .chezmoi.os "windows") (eq .chezmoi.os "android")) }}
+.ssh
+{{- end }}
+
+{{- /* ggshield's pre-commit hook is wired on Linux alone (`hooksPath` in dot_gitconfig.tmpl), and
+     .config/git/ignore exists only to answer the `git check-ignore` that hook runs: see the comment
+     at the top of dot_config/git/ignore. .config/git/allowed_signers is Linux's copy of the file git
+     checks signatures against, since .ssh above is not deployed there; Windows and Android read the
+     one in .ssh. */ -}}
+{{- if ne .chezmoi.os "linux" }}
+.config/git/ignore
+.config/git/allowed_signers
+{{- end }}
+
+{{- /* Linux features ship systemd user units, each gated on what it serves. .config/systemd
+     itself is ignored only when none applies, so that Windows, Android and a machine with no use
+     for any of them never get an empty ~/.config/systemd/user. */ -}}
+{{- $wsl := and (eq .chezmoi.os "linux") (contains "microsoft" (.chezmoi.kernel | toString)) -}}
+{{- $localLLM := and (eq .chezmoi.os "linux") (includeTemplate "lib-local-llm.tmpl" . | fromJson).enabled -}}
+
+{{- /* WSL-exclusive files. The SSH agent bridge relays a Windows named pipe, so it is
+     meaningless on bare-metal Linux -- there is no Windows agent to reach, and the unit would
+     point at an npiperelay.exe that is never installed. The tailscale wrapper runs Windows'
+     Tailscale CLI, which is WSL's tailnet client; on bare metal it would shadow tailscaled's own
+     CLI. The OmniRoute backups and their restore serve the local stack, which runs from a checkout
+     on WSL alone, and the home-secrets backups and sync go through the personal OneDrive, reachable
+     from WSL alone. Gated on the kernel rather than the OS because "linux" alone does not
+     distinguish WSL from bare metal. */ -}}
+{{- if not $wsl }}
+.config/systemd/user/ssh-agent-bridge.socket
+.config/systemd/user/ssh-agent-bridge@.service
+.config/systemd/user/omniroute-backup.service
+.config/systemd/user/omniroute-backup.timer
+.config/systemd/user/secrets-backup.service
+.config/systemd/user/secrets-backup.timer
+.config/systemd/user/secrets-sync.service
+.config/systemd/user/secrets-sync.timer
+.local/bin/tailscale
+.local/bin/omniroute-backup
+.local/bin/omniroute-restore
+.local/bin/secrets-backup
+.local/bin/secrets-restore
+.local/bin/secrets-sync
+{{- end }}
+
+{{- /* The local model server (Ollama): Linux with an NVIDIA driver, unless
+     .chezmoidata/local-llm.yaml switches it off. Gated on the GPU rather than on WSL, because
+     nothing in it depends on Windows and a bare-metal machine with a GPU runs it the same way.
+     The OS check lives here, not in lib-local-llm.tmpl, because lookPath finds nvidia-smi.exe on
+     a Windows machine with an NVIDIA card too. */ -}}
+{{- if not $localLLM }}
+.config/systemd/user/ollama.service
+{{- end }}
+
+{{- if not (or $wsl $localLLM) }}
+.config/systemd
+{{- end }}
+
+{{- /* Linux‑exclusive files – only for Linux. When not running Linux, ignore them. */ -}}
+{{- if ne .chezmoi.os "linux" }}
+.chezmoiscripts/linux-*.sh
+.local/bin/tailscale-up
+.local/share/jetbrains-themes
+.config/ggshield
+.docker
+.local/bin/ssh
+.local/bin/ssh-add
+.freterc
+.hushlogin
+.npmrc
+pyvenv.cfg
+{{- end }}
+
+{{- /* Files shared between Linux and Android.
+     They are only needed on these systems, so ignore them on all others (i.e. on Windows). */ -}}
+{{- if not (or (eq .chezmoi.os "linux") (eq .chezmoi.os "android")) }}
+.config/atuin
+.local/bin/op
+.scripts
+.p10k.zsh
+.tmux.conf
+.zshenv
+.zshrc
+{{- end }}
+
+{{- /* Android‑exclusive files – only for Android. When not running Android, ignore them.
+     .config/aisync holds aisync's exclusions, which keep aifiles' Linux/WSL copies off the phone;
+     elsewhere the directory is aisync's alone (its key and its clone of aifiles). */ -}}
+{{- if ne .chezmoi.os "android" }}
+.chezmoiscripts/android-*.sh
+.config/aisync
+.local/bin/wrapper
+.local/bin/xclip
+.local/bin/clipshot
+.local/lib/claude-clipboard.sh
+.config/nvim
+.config/mcphub
+.termux
+{{- end }}

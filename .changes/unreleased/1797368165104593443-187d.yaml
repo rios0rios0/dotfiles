@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed a remote in a workspace that names a provider''s own SSH host, such as `git@ssh.dev.azure.com:` instead of one of the SSH config''s `<host>-<alias>` hosts, offering every SSH key in 1Password: on WSL and Android it now connects through the workspace identity''s key, through the `url.<base>.insteadOf` rewrites of `~/.config/git/remotes/<alias>`, which `~/.gitconfig` includes deepest workspace first because git takes the first of two equally long matches'
+time: '2026-12-15T20:56:05.104361709Z'

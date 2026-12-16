@@ -1,0 +1,3 @@
+kind: 'Removed'
+body: 'removed `~/.azure/azureProfile.json`, which the Azure CLI rewrites itself, and `~/.npmrc.2` from the files chezmoi manages: the machines keep their copies, and a new Windows machine logs the Azure CLI in once with `az login` (see `.docs/fresh-machine-setup.md`)'
+time: '2026-12-16T02:08:52.236828456Z'

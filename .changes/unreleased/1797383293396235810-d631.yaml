@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the SSH config that Windows and Android render for an SSH key or PEM item whose 1Password title holds a space: OpenSSH split the unquoted `IdentityFile` path at the space and refused the whole file, and every host in it; each `IdentityFile` path is now in double quotes, which OpenSSH strips before it reads the path'
+time: '2026-12-16T01:08:13.396182533Z'

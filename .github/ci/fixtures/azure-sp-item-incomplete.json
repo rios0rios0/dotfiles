@@ -1,0 +1,13 @@
+{
+  "id": "mock-azure-sp-incomplete-id",
+  "title": "Incomplete Service Principal",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "tenant",
+      "label": "tenant",
+      "type": "STRING",
+      "value": "fixture-azure-tenant-3-placeholder"
+    }
+  ]
+}

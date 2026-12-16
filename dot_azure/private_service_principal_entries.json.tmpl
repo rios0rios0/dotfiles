@@ -1,0 +1,37 @@
+{{- /*
+  Renders ~/.azure/service_principal_entries.json (Windows only, see .chezmoiignore): one Azure CLI
+  service principal login for each `azure-sp:<Item Name>` line in the notesPlain of this device's
+  1Password note, as dot_docker/config.json.tmpl does for `docker:`, in the CLI's own layout
+  (four-space indents, no final newline), so that a rotated secret reaches the CLI with the next
+  `chezmoi apply`, without a new login.
+
+  Each item, in the Private vault:
+    - tenant        (text)      -- the directory (tenant) id
+    - client id     (text)      -- the application (client) id
+    - client secret (concealed) -- its secret
+
+  An item missing one of them is skipped with a warning. A device that lists none gets no file:
+  chezmoi removes a target whose template renders empty. chezmoi leaves ~/.azure/azureProfile.json,
+  the CLI's list of subscriptions, to the CLI: on a new machine, log each service principal in once
+  with `az login --service-principal --username <client id> --tenant <tenant>` and paste the secret
+  at its `Password:` prompt (`-p` would put it on the command line, where other processes read it).
+*/ -}}
+{{- warnf "[azure] fetching the service principals of Device: %s..." .deviceName -}}
+{{- $items := (includeTemplate "lib-device-items.tmpl" (dict "type" "azure-sp" "ctx" .) | fromJson).items -}}
+{{- $entries := list -}}
+{{- range $items -}}
+{{-   $tenant := get .fields "tenant" -}}
+{{-   $clientId := get .fields "client id" -}}
+{{-   $secret := get .fields "client secret" -}}
+{{-   if and (ne $tenant "") (ne $clientId "") (ne $secret "") -}}
+{{-     warnf "[azure] configuring the service principal \"%s\"" .title -}}
+{{-     $entries = append $entries (printf "    {\n        \"tenant\": \"%s\",\n        \"client_id\": \"%s\",\n        \"client_secret\": \"%s\"\n    }" $tenant $clientId $secret) -}}
+{{-   else -}}
+{{-     warnf "[azure] WARN: skipped \"%s\": it needs a tenant, a client id and a client secret" .title -}}
+{{-   end -}}
+{{- end -}}
+{{- if $entries -}}
+[
+{{ join ",\n" $entries }}
+]
+{{- end -}}

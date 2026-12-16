@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed `secrets-sync` never republishing a device''s snapshots after a key rotation when its folders had not changed: every device then skipped them as encrypted to another key and failed every run until the folder changed; the publish digest now takes in the key, so the first run after a rotation rewrites them'
+time: '2026-12-15T00:31:51.535374888Z'

@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'pointed the links to pull requests and issues of the earlier history at `rios0rios0/dotfiles-archive`, where those numbers live now, and replaced the `.gitleaksignore` entries, which named commits that only the archive holds, with fingerprints for the two export-key test strings that the GitLab-customised ruleset of `make sast` matches in the new root commit'
+time: '2026-12-15T04:25:13.327916786Z'

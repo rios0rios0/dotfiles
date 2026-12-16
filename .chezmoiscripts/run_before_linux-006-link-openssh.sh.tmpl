@@ -1,0 +1,73 @@
+{{- if and (eq .chezmoi.os "linux") (contains "microsoft" (.chezmoi.kernel | toString)) -}}
+#!/bin/bash
+
+# Links ~/.local/bin/ssh.exe and ~/.local/bin/ssh-add.exe to Win32-OpenSSH, which
+# windows-005-install-openssh installs in %LOCALAPPDATA%\Programs\OpenSSH. WSL's git runs `ssh.exe`
+# (core.sshCommand), and the `ssh` and `ssh-add` wrappers in ~/.local/bin run ssh.exe and
+# ssh-add.exe. Without these links those are Windows' own 9.5, in System32\OpenSSH, which has no
+# ML-KEM: the KexAlgorithms removal list in the SSH config it reads, the Windows one, leaves it no
+# key exchange to offer GitHub, GitLab or Bitbucket. ~/.local/bin comes before Windows' folders on
+# PATH, and a link to a Windows program runs through WSL's interop like the program itself. See
+# "Post-Quantum SSH" in AGENTS.md.
+#
+# Rendered on WSL alone, and empty elsewhere, which chezmoi never runs. A `run_before_` script, so
+# it runs on every apply, before the after-scripts that reach a remote (aisync's pull): an install
+# that a later Windows apply makes is linked by the next apply here, with nothing to edit. Until the
+# install exists it warns and changes nothing. chezmoi manages neither link, so no apply removes
+# them.
+
+set -euo pipefail
+
+prefix="openssh-link"
+bin="$HOME/.local/bin"
+
+# The folder a Windows environment variable names, as a WSL path: cmd.exe expands the variable and
+# wslpath translates it. Fails when cmd.exe cannot run or the variable is not set.
+windows_folder() {
+    local variable="$1" cmd value
+    cmd="$(command -v cmd.exe 2>/dev/null)" || cmd="/mnt/c/Windows/System32/cmd.exe"
+    [[ -x "$cmd" ]] || return 1
+    value="$("$cmd" /d /c "echo %$variable%" 2>/dev/null | tr -d '\r')" || return 1
+    [[ -n "$value" && "$value" != "%$variable%" ]] || return 1
+    wslpath -u "$value" 2>/dev/null
+}
+
+if ! local_app_data="$(windows_folder LOCALAPPDATA)"; then
+    echo "[$prefix] WARN: Windows' %LOCALAPPDATA% could not be read through cmd.exe and wslpath, so ssh.exe stays Windows' own client, which fails GitHub, GitLab and Bitbucket without a post-quantum key exchange; the next apply tries again" >&2
+    exit 0
+fi
+folder="$local_app_data/Programs/OpenSSH"
+if [[ ! -f "$folder/ssh.exe" ]]; then
+    echo "[$prefix] WARN: Win32-OpenSSH is not installed in $folder yet, so ssh.exe stays Windows' own client, which fails GitHub, GitLab and Bitbucket without a post-quantum key exchange; chezmoi apply on Windows installs it, and the next apply here links it" >&2
+    exit 0
+fi
+
+status=0
+for name in ssh.exe ssh-add.exe; do
+    link="$bin/$name"
+    target="$folder/$name"
+    if [[ ! -f "$target" ]]; then
+        echo "[$prefix] WARN: $target is missing, so $link is left as it is" >&2
+        continue
+    fi
+    if [[ -L "$link" && "$(readlink "$link")" == "$target" ]]; then
+        continue
+    fi
+    if [[ -e "$link" && ! -L "$link" ]]; then
+        echo "[$prefix] WARN: $link is not a link, so it is left as it is, and $name runs it rather than $target" >&2
+        continue
+    fi
+    # A new link renamed over the old one, so that ssh.exe never goes missing on PATH, which would
+    # hand git Windows' own client in the meantime.
+    mkdir -p "$bin"
+    staged="$bin/.$name.$$"
+    if ! ln -sfn "$target" "$staged" || ! command mv -fT "$staged" "$link"; then
+        rm -f "$staged"
+        echo "[$prefix] ERROR: could not link $link to $target" >&2
+        status=1
+        continue
+    fi
+    echo "[$prefix] linked $link to $target" >&2
+done
+exit "$status"
+{{- end }}

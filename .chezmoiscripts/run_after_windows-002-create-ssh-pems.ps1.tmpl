@@ -1,0 +1,48 @@
+# define the path to the .ssh folder
+$sshFolderPath = "$HOME\.ssh"
+
+# ensure the .ssh folder exists
+if (-Not (Test-Path -Path $sshFolderPath)) {
+    New-Item -ItemType Directory -Path $sshFolderPath
+}
+
+{{- $deviceName := .deviceName -}}
+{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
+
+{{- warnf "[windows-pem-keys] fetching Device: %s..." $deviceName -}}
+{{- $deviceNotes := "" -}}
+{{- range (onepassword (printf "Device: %s" $deviceName) "personal" $op.account).fields -}}
+  {{- if and (eq .label "notesPlain") (hasKey . "value") -}}
+    {{- $deviceNotes = .value -}}
+  {{- end -}}
+{{- end -}}
+{{- range splitList "\n" $deviceNotes }}
+{{-      $entry := . | trim -}}
+{{-      if ne $entry "" }}
+
+{{-        $type := index (split ":" $entry) "_0" -}}
+{{-        $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
+
+{{-        if eq $type "pem" }}
+{{-        $item := onepassword $name "Private" $op.account -}}
+{{-        $pemName := $item.title | trim -}}
+{{-        warnf "[windows-pem-keys] creating PEM key for \"%s\"" $pemName }}
+
+# read the PEM private key from 1Password
+$pemName = "{{ $pemName }}"
+{{- $f := dict -}}
+{{- range $item.fields -}}
+  {{- if hasKey . "value" -}}
+    {{- $_ := set $f .label .value -}}
+  {{- end -}}
+{{- end }}
+$pemPrivateKey = "{{ trimAll "`" (index $f "notesPlain") }}"
+
+# create the private key file
+$privateKeyFilePath = "$sshFolderPath\$pemName"
+Write-Output "Creating private key file: `"$privateKeyFilePath`"..."
+Set-Content -Path $privateKeyFilePath -Value $pemPrivateKey -Force
+
+{{-        end -}}
+{{-      end -}}
+{{- end }}

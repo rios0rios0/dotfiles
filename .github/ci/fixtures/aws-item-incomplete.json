@@ -1,0 +1,13 @@
+{
+  "id": "mock-aws-incomplete-id",
+  "title": "Incomplete AWS Profile",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "profile",
+      "label": "profile",
+      "type": "STRING",
+      "value": "fixture-incomplete-profile"
+    }
+  ]
+}

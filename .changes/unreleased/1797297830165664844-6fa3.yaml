@@ -1,0 +1,3 @@
+kind: 'Security'
+body: 'moved aifiles to the post-quantum `aisync-pq.age` key, which `aisync key rekey` re-encrypted it to, and raised the aisync the sync hook requires to `2.2.0` on Linux and Android, the first release that reads post-quantum keys'
+time: '2026-12-15T01:23:50.165577552Z'

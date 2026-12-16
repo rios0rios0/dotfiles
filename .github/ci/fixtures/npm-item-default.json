@@ -1,0 +1,19 @@
+{
+  "id": "mock-npm-default-id",
+  "title": "Default npm Registry",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "credential",
+      "label": "credential",
+      "type": "CONCEALED",
+      "value": "fixture-npm-mirror-token-placeholder"
+    },
+    {
+      "id": "registry",
+      "label": "registry",
+      "type": "STRING",
+      "value": "https://mirror.example.invalid/npm/"
+    }
+  ]
+}

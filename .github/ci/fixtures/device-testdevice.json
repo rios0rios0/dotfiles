@@ -1,0 +1,22 @@
+{
+  "id": "mock-device-testdevice-id",
+  "title": "Device: testdevice",
+  "fields": [
+    {
+      "id": "notesPlain",
+      "type": "STRING",
+      "label": "notesPlain",
+      "value": "ssh:Test SSH Key\nssh:Second SSH Key\ngpg:Test GPG Key\ngpg:Second GPG Key\npem:Test PEM Key\npem:Second PEM Key\ndocker:Test Docker Registry\ndocker:Second Docker Registry\nnpm:Test npm Registry\nnpm:Default npm Registry\nnpm:Second Default npm Registry\nnpm:Incomplete npm Registry\nnpm:Login npm Registry\naws:Default AWS Profile\naws:Named AWS Profile\naws:Incomplete AWS Profile\nazure-sp:Test Service Principal\nazure-sp:Second Service Principal\nazure-sp:Incomplete Service Principal"
+    },
+    {
+      "type": "CONCEALED",
+      "label": "cred:TEST_CRED",
+      "value": "mock-cred-value"
+    },
+    {
+      "type": "STRING",
+      "label": "ws:test-workspace",
+      "value": "$HOME/Development/test/"
+    }
+  ]
+}

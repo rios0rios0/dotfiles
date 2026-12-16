@@ -1,0 +1,284 @@
+{{- $llm := includeTemplate "lib-local-llm.tmpl" . | fromJson -}}
+{{- $oc := includeTemplate "lib-opencode.tmpl" . | fromJson -}}
+{{- $atuin := includeTemplate "lib-atuin.tmpl" . | fromJson -}}
+{{- $wsl :=and (eq .chezmoi.os "linux") (contains "microsoft" (.chezmoi.kernel | toString)) -}}
+#!/bin/bash
+
+# tailscale-up: put this machine on the tailnet and keep it there. See CLAUDE.md, "Tailscale".
+{{- if $wsl }}
+#
+#   tailscale-up             checks that Windows has this machine on the tailnet, switching its
+#                            client back on if it was switched off, and shares what this machine
+#                            shares on the tailnet.
+#   tailscale-up --no-login  what `chezmoi apply` runs: the same, except that it switches nothing
+#                            on, and anything missing is a hint rather than an error.
+#
+# On WSL the machine's tailnet client is Windows', and `tailscale` is the wrapper in ~/.local/bin
+# for its CLI. One client puts the whole machine on the tailnet -- Windows' own services, and
+# Docker Desktop's containers, whose traffic leaves through Windows -- and none runs inside WSL,
+# where Tailscale's WSL guide says a second client breaks WSL's traffic through the first. That
+# client is a service that starts with Windows and rejoins by itself, and its app owns the login,
+# so nothing here waits for a browser, needs root, or runs in every shell. What is left to do here
+# is sharing, on the tailnet, this machine's Ollama (.chezmoidata/local-llm.yaml) and the ocode web
+# UI (.chezmoidata/opencode.yaml), when those say so, and the Atuin sync server on the one device
+# that runs it (.chezmoidata/atuin.yaml).
+{{- else }}
+#
+#   tailscale-up             starts tailscaled if it is off; logs in if needed, printing the login
+#                            URL and waiting until it is used; and shares what this machine shares
+#                            on the tailnet.
+#   tailscale-up --no-login  what every interactive zsh runs. It brings a logged-in node back up
+#                            after a `tailscale down`, and otherwise only says what is missing. It
+#                            never waits, never asks for a password, and is silent when all is well.
+#
+# This is the bare-metal render; on WSL the machine's client is Windows'. tailscaled is a system
+# service (Tailscale's apt package, installed and enabled by
+# run_onchange_after_linux-010-setup-tailscale.sh), so with systemd it starts with the machine and
+# a logged-in node rejoins by itself. What it cannot do alone is done here:
+#   - the first login, which needs a person at a browser;
+#   - two preferences, set once with sudo, after which nothing here needs root again:
+#       * --operator lets this user run `tailscale up` and `tailscale serve` without sudo, which is
+#         what lets a new shell bring the node back up;
+#       * --accept-dns=false keeps tailscaled away from /etc/resolv.conf, which it replaces with
+#         MagicDNS when no DNS manager runs, so every lookup would fail while tailscaled is down.
+#         Peers are reached by address instead: `tailscale ip -4 <name>`, or
+#         `tailscale status --json`.
+#   - sharing, on the tailnet, this machine's Ollama (.chezmoidata/local-llm.yaml) and the ocode web
+#     UI (.chezmoidata/opencode.yaml), when those say so, and the Atuin sync server on the one
+#     device that runs it (.chezmoidata/atuin.yaml).
+{{- end }}
+
+set -euo pipefail
+
+prefix="tailscale"
+{{- if not $wsl }}
+prefs=(--operator="$USER" --accept-dns=false)
+{{- end }}
+
+mode="${1:-}"
+if [[ -n "$mode" && "$mode" != "--no-login" ]]; then
+    echo "usage: tailscale-up [--no-login]" >&2
+    exit 2
+fi
+
+# --no-login treats anything missing as a hint and lets its caller go on; asked for directly, it
+# is an error.
+stop() {
+    if [[ "$mode" == "--no-login" ]]; then
+        echo "[$prefix] $1" >&2
+        exit 0
+    fi
+    echo "[$prefix] ERROR: $1" >&2
+    exit 1
+}
+
+backend_state() {
+    tailscale status --json 2>/dev/null | jq -r '.BackendState // empty' 2>/dev/null || true
+}
+{{- if $wsl }}
+
+# The wrapper lives next to this script, and the first apply's bash can run this before
+# ~/.local/bin is on PATH.
+PATH="$HOME/.local/bin:$PATH"
+
+command -v tailscale >/dev/null 2>&1 || stop "the tailscale wrapper is missing; run 'chezmoi apply'"
+tailscale version >/dev/null 2>&1 ||
+    stop "Tailscale is not installed on Windows; 'chezmoi apply' on Windows installs it"
+
+# A client that an older revision installed inside WSL. The dependency-removal script removes it
+# when sudo needs no password; otherwise a person has to.
+if systemctl is-active --quiet tailscaled 2>/dev/null; then
+    echo "[$prefix] WARN: tailscaled still runs inside WSL, beside Windows' client; remove it with 'sudo apt-get purge -y tailscale'" >&2
+fi
+
+on_tailnet() {
+    :
+}
+
+# A bare `tailscale up` only switches a logged-in client back on. Asked for directly, that is the
+# point; the apply's pass leaves a client someone switched off in its app as it is.
+switched_off() {
+    [[ "$mode" != "--no-login" ]] ||
+        stop "Tailscale is switched off on Windows; switch it on in its app, or run 'tailscale-up'"
+    timeout 30 tailscale up >/dev/null 2>&1 || stop "could not switch Tailscale back on; use its app on Windows"
+}
+
+logged_out() {
+    stop "Windows is not logged in to the tailnet; log in with the Tailscale app there, then run 'tailscale-up'"
+}
+
+awaiting_approval() {
+    stop "this machine waits for approval: https://login.tailscale.com/admin/machines"
+}
+
+declare -A on_state=(
+    [Running]=on_tailnet
+    [Starting]=on_tailnet
+    [Stopped]=switched_off
+    [NeedsLogin]=logged_out
+    [NoState]=logged_out
+    [NeedsMachineAuth]=awaiting_approval
+)
+state="$(backend_state)"
+[[ -n "$state" ]] || stop "Tailscale is not running on Windows; start it from the Start menu, then run 'tailscale-up'"
+"${on_state[$state]:-on_tailnet}"
+{{- else }}
+
+command -v tailscale >/dev/null 2>&1 || stop "tailscale is not installed; run 'chezmoi apply'"
+
+# --- a new shell's pass -------------------------------------------------------------------------
+
+# A machine's first terminal can get here before tailscaled answers; only a service that is
+# switched off or has failed is worth a word.
+daemon_down() {
+    if systemctl is-enabled --quiet tailscaled 2>/dev/null && ! systemctl is-failed --quiet tailscaled 2>/dev/null; then
+        exit 0
+    fi
+    stop "tailscaled is not running; run 'tailscale-up'"
+}
+
+on_tailnet() {
+    exit 0
+}
+
+# A bare `tailscale up` only switches a logged-in node back on, which the operator may do; with
+# any flag it would re-check every preference instead. Bounded, so an offline machine never holds
+# up a prompt.
+bring_up() {
+    timeout 10 tailscale up >/dev/null 2>&1 || stop "could not bring this machine back onto the tailnet; run 'tailscale-up'"
+}
+
+logged_out() {
+    stop "this machine is not logged in to the tailnet; run 'tailscale-up' to log in"
+}
+
+awaiting_approval() {
+    stop "this machine waits for approval: https://login.tailscale.com/admin/machines"
+}
+
+if [[ "$mode" == "--no-login" ]]; then
+    declare -A on_state=(
+        [Running]=on_tailnet
+        [Starting]=on_tailnet
+        [Stopped]=bring_up
+        [NeedsLogin]=logged_out
+        [NoState]=logged_out
+        [NeedsMachineAuth]=awaiting_approval
+    )
+    state="$(backend_state)"
+    [[ -n "$state" ]] || daemon_down
+    "${on_state[$state]:-on_tailnet}"
+    exit 0
+fi
+
+# --- asked for directly -------------------------------------------------------------------------
+
+state="$(backend_state)"
+if [[ -z "$state" ]]; then
+    sudo systemctl enable --now tailscaled
+    for _ in $(seq 1 20); do
+        state="$(backend_state)"
+        [[ -n "$state" ]] && break
+        sleep 0.5
+    done
+    [[ -n "$state" ]] || stop "tailscaled did not start; check 'systemctl status tailscaled'"
+fi
+
+# Logs in when needed, printing the URL and waiting until it is used, or switches a stopped node
+# back on. The flags are spelled out because `tailscale up` refuses to drop a non-default
+# preference it was not given; sudo, because this user may not be the operator yet.
+if [[ "$state" != "Running" && "$state" != "Starting" ]]; then
+    [[ "$state" == "Stopped" ]] || echo "[$prefix] log in with the URL below; this waits until you have" >&2
+    sudo tailscale up "${prefs[@]}"
+fi
+
+# A node logged in some other way gets the same preferences. `tailscale set` changes only what it
+# names, so preferences set by hand since survive.
+tailscale set "${prefs[@]}" 2>/dev/null || sudo tailscale set "${prefs[@]}"
+{{- end }}
+{{- $share_ollama := and $llm.enabled $llm.shareOnTailnet -}}
+{{- if or $share_ollama $oc.shareOnTailnet $atuin.isServer }}
+
+# What this machine shares on the tailnet: forwards the client keeps in its own state, so they come
+# back with the service. Each is set here when it is missing or forwards anywhere else, as the one
+# an older revision set does. One `serve status` answers for all of them: on WSL each `tailscale`
+# call starts a Windows process.
+serve_json="$(tailscale serve status --json 2>/dev/null || true)"
+[[ -n "$serve_json" ]] || serve_json='{}'
+{{- if $share_ollama }}
+
+# Ollama, on the tailnet's port 11434: where OmniRoute on another machine reaches this GPU.
+{{- if $wsl }}
+#
+# Windows' client forwards to Windows' loopback, where WSL's localhost relay hands each connection
+# on to Ollama, and while WSL is stopped nothing answers behind it. The relay listens on the
+# loopback of the family Ollama listens on: 127.0.0.1, since Ollama binds IPv4 loopback, where a
+# dual-stack bind would put it on ::1 alone. `localhost` names both, and the client tries each, so
+# the share survives either; WSL's own address would answer too, but it changes whenever WSL starts.
+target="localhost:11434"
+{{- else }}
+target="127.0.0.1:11434"
+{{- end }}
+
+if [[ "$(jq -r '.TCP["11434"].TCPForward // empty' <<<"$serve_json" 2>/dev/null)" != "$target" ]]; then
+{{- if $wsl }}
+    tailscale serve --bg --tcp=11434 "tcp://$target" >/dev/null ||
+        stop "could not share Ollama through Windows' Tailscale client"
+{{- else }}
+    tailscale serve --bg --tcp=11434 "tcp://$target" >/dev/null 2>&1 ||
+        sudo tailscale serve --bg --tcp=11434 "tcp://$target" >/dev/null
+{{- end }}
+    echo "[$prefix] sharing Ollama with the tailnet on port 11434" >&2
+fi
+{{- end }}
+{{- if $oc.shareOnTailnet }}
+
+# The ocode web UI, on the tailnet's port {{ $oc.webPort }}: where a phone or another machine opens
+# it, once paired with `ocode pair --url http://<machine>.<tailnet>.ts.net:{{ $oc.webPort }}`. The
+# service listens on 127.0.0.1, so nothing else on the network reaches it; on WSL, Windows'
+# `localhost` reaches it through the same relay as Ollama. Nothing starts the service at boot: until
+# the first `ocode`, `ocode pair` or `ocode service start`, the share forwards to nothing.
+{{- if $wsl }}
+ocode_target="localhost:{{ $oc.webPort }}"
+{{- else }}
+ocode_target="127.0.0.1:{{ $oc.webPort }}"
+{{- end }}
+
+if [[ "$(jq -r '.TCP["{{ $oc.webPort }}"].TCPForward // empty' <<<"$serve_json" 2>/dev/null)" != "$ocode_target" ]]; then
+{{- if $wsl }}
+    tailscale serve --bg --tcp={{ $oc.webPort }} "tcp://$ocode_target" >/dev/null ||
+        stop "could not share the ocode web UI through Windows' Tailscale client"
+{{- else }}
+    tailscale serve --bg --tcp={{ $oc.webPort }} "tcp://$ocode_target" >/dev/null 2>&1 ||
+        sudo tailscale serve --bg --tcp={{ $oc.webPort }} "tcp://$ocode_target" >/dev/null
+{{- end }}
+    echo "[$prefix] sharing the ocode web UI with the tailnet on port {{ $oc.webPort }}" >&2
+fi
+{{- end }}
+{{- if $atuin.isServer }}
+
+# The Atuin sync server, on the tailnet's port {{ $atuin.port }}: where every other device syncs its
+# shell history. Docker publishes it on this machine's loopback alone{{ if $wsl }} -- Docker Desktop's
+# is Windows' --{{ end }} so the tailnet is the only way in from elsewhere. Until
+# `docker compose -f local-services/atuin/compose.yaml up -d` has started it once, the share
+# forwards to nothing.
+{{- if $wsl }}
+atuin_target="localhost:{{ $atuin.port }}"
+{{- else }}
+atuin_target="127.0.0.1:{{ $atuin.port }}"
+{{- end }}
+
+if [[ "$(jq -r '.TCP["{{ $atuin.port }}"].TCPForward // empty' <<<"$serve_json" 2>/dev/null)" != "$atuin_target" ]]; then
+{{- if $wsl }}
+    tailscale serve --bg --tcp={{ $atuin.port }} "tcp://$atuin_target" >/dev/null ||
+        stop "could not share the Atuin sync server through Windows' Tailscale client"
+{{- else }}
+    tailscale serve --bg --tcp={{ $atuin.port }} "tcp://$atuin_target" >/dev/null 2>&1 ||
+        sudo tailscale serve --bg --tcp={{ $atuin.port }} "tcp://$atuin_target" >/dev/null
+{{- end }}
+    echo "[$prefix] sharing the Atuin sync server with the tailnet on port {{ $atuin.port }}" >&2
+fi
+{{- end }}
+{{- end }}
+
+echo "[$prefix] on the tailnet as $(tailscale ip -4 2>/dev/null | head -1)" >&2

@@ -1,0 +1,31 @@
+{
+  "id": "mock-npm-scoped-id",
+  "title": "Test npm Registry",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "username",
+      "label": "username",
+      "type": "STRING",
+      "value": ""
+    },
+    {
+      "id": "credential",
+      "label": "credential",
+      "type": "CONCEALED",
+      "value": "fixture-npm-token-placeholder"
+    },
+    {
+      "id": "registry",
+      "label": "registry",
+      "type": "STRING",
+      "value": "https://npm.example.invalid/feed/npm/registry"
+    },
+    {
+      "id": "scope",
+      "label": "scope",
+      "type": "STRING",
+      "value": "example"
+    }
+  ]
+}

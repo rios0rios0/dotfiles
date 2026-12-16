@@ -1,0 +1,18 @@
+{
+  "id": "mock-npm-incomplete-id",
+  "title": "Incomplete npm Registry",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "credential",
+      "label": "credential",
+      "type": "CONCEALED"
+    },
+    {
+      "id": "registry",
+      "label": "registry",
+      "type": "STRING",
+      "value": "https://incomplete.example.invalid/"
+    }
+  ]
+}

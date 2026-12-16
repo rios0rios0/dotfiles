@@ -1,0 +1,19 @@
+{
+  "id": "mock-npm-second-default-id",
+  "title": "Second Default npm Registry",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "credential",
+      "label": "credential",
+      "type": "CONCEALED",
+      "value": "fixture-npm-other-token-placeholder"
+    },
+    {
+      "id": "registry",
+      "label": "registry",
+      "type": "STRING",
+      "value": "https://other.example.invalid/"
+    }
+  ]
+}

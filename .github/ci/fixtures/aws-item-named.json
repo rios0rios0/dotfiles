@@ -1,0 +1,31 @@
+{
+  "id": "mock-aws-named-id",
+  "title": "Named AWS Profile",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "profile",
+      "label": "profile",
+      "type": "STRING",
+      "value": "fixture-named-profile"
+    },
+    {
+      "id": "access_key_id",
+      "label": "access key id",
+      "type": "STRING",
+      "value": "fixture-aws-key-id-named-placeholder"
+    },
+    {
+      "id": "secret_access_key",
+      "label": "secret access key",
+      "type": "CONCEALED",
+      "value": "fixture-aws-secret-named-placeholder"
+    },
+    {
+      "id": "output",
+      "label": "output",
+      "type": "STRING",
+      "value": "json"
+    }
+  ]
+}

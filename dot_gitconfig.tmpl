@@ -1,0 +1,219 @@
+{{- $deviceName := .deviceName -}}
+{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
+{{- $username := (trimPrefix (upper .chezmoi.hostname) .chezmoi.username) | replace "\\" "" }}
+
+{{- /* OS-dependent paths and executables */ -}}
+{{- $windowsHome := printf "C:/Users/%s" $username -}}
+{{- $defaultHome := .chezmoi.homeDir -}}
+
+{{- $program := "op-ssh-sign" -}}
+{{- /* Linux keeps the file git checks signatures against beside ~/.config/git/ignore, because .ssh
+       is not deployed there; Windows and Android keep theirs in ~/.ssh. */ -}}
+{{- $allowedSignersFile := printf "%s/.config/git/allowed_signers" $defaultHome -}}
+{{- $excludesFile := printf "%s/.gitignore" $defaultHome -}}
+{{- $sshCommand := "ssh" -}}
+
+{{- if eq .chezmoi.os "windows" -}}
+    {{- /* 1Password's signer is wherever its installer put it: an app execution alias in
+           %LOCALAPPDATA%\Microsoft\WindowsApps, which is on PATH, for the Microsoft Store build;
+           Program Files for the machine-wide installer; %LOCALAPPDATA%\1Password for the per-user
+           one. A path that does not exist fails every commit with "cannot exec", so the one that
+           exists wins, and Program Files is only the fallback. */ -}}
+    {{- $program = "C:/Program Files/1Password/app/8/op-ssh-sign.exe" -}}
+    {{- $perUser := printf "%s/1Password/app/8/op-ssh-sign.exe" (env "LOCALAPPDATA" | replace "\\" "/") -}}
+    {{- with lookPath "op-ssh-sign.exe" -}}
+        {{- $program = . | replace "\\" "/" -}}
+    {{- else -}}
+        {{- if and (not (stat $program)) (stat $perUser) -}}
+            {{- $program = $perUser -}}
+        {{- end -}}
+    {{- end -}}
+    {{- $allowedSignersFile = printf "%s/.ssh/allowed_signers" $windowsHome -}}
+    {{- $excludesFile = printf "%s/.gitignore" $windowsHome -}}
+    {{- /* Win32-OpenSSH, which windows-005-install-openssh installs before this file is written:
+           Windows' own client in System32\OpenSSH has no post-quantum key exchange, the only kind
+           the SSH config leaves GitHub, GitLab and Bitbucket. See "Post-Quantum SSH" in AGENTS.md. */ -}}
+    {{- $sshCommand = printf "%s/Programs/OpenSSH/ssh.exe" (env "LOCALAPPDATA" | replace "\\" "/") -}}
+    {{- /* git runs core.sshCommand through a shell, so a path holding anything else, such as a user
+           name with a space, goes in single quotes, each of its own as '\'' (written '\\'' here,
+           where git's quoted value reads a backslash as an escape). */ -}}
+    {{- if regexMatch "[^A-Za-z0-9_./:-]" $sshCommand -}}
+        {{- $sshCommand = printf "'%s'" (replace "'" "'\\\\''" $sshCommand) -}}
+    {{- end -}}
+{{- else if and (eq .chezmoi.os "linux") (contains "microsoft" (.chezmoi.kernel | toString)) -}}
+    {{- /* Linux's ssh-keygen signs with the key in 1Password's agent, which the SSH agent bridge
+           serves at ~/.ssh/agent.sock (SSH_AUTH_SOCK, from dot_zshenv.tmpl) -- the way Android signs
+           with its own agent at the same path. 1Password's Windows signer would need to know where
+           1Password is installed and the Windows user's name, and WSL can tell neither. */ -}}
+    {{- $program = "ssh-keygen" -}}
+    {{- $sshCommand = "ssh.exe" -}}
+{{- else if eq .chezmoi.os "android" -}}
+    {{- $program = "ssh-keygen" -}}
+    {{- $allowedSignersFile = printf "%s/.ssh/allowed_signers" $defaultHome -}}
+    {{- $sshCommand = "ssh" -}}
+{{- end -}}
+
+{{- /* Fetch device credential list (cached by chezmoi) */ -}}
+{{- warnf "[gitconfig] fetching Device: %s..." $deviceName -}}
+{{- $deviceNotes := "" -}}
+{{- range (onepassword (printf "Device: %s" $deviceName) "personal" $op.account).fields -}}
+  {{- if and (eq .label "notesPlain") (hasKey . "value") -}}
+    {{- $deviceNotes = .value -}}
+  {{- end -}}
+{{- end -}}
+
+{{- /* Default user fields from first SSH entry */ -}}
+{{- $defaultUsername := "" -}}
+{{- $defaultUserEmail := "" -}}
+{{- $defaultUserSigningkey := "" -}}
+{{- range splitList "\n" $deviceNotes -}}
+  {{- $entry := . | trim -}}
+  {{- if ne $entry "" -}}
+    {{- $type := index (split ":" $entry) "_0" -}}
+    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
+    {{- if eq $type "ssh" -}}
+      {{- warnf "[gitconfig] matched \"%s\" for SSH defaults" $name -}}
+      {{- $item := onepassword $name "Private" $op.account -}}
+      {{- $f := dict -}}
+      {{- range $item.fields -}}
+        {{- if hasKey . "value" -}}
+          {{- $_ := set $f .label .value -}}
+        {{- end -}}
+      {{- end -}}
+      {{- $defaultUsername = index $f "ssh username" -}}
+      {{- $defaultUserEmail = index $f "ssh email" -}}
+      {{- $defaultUserSigningkey = index $f "public key" -}}
+      {{- break -}}
+    {{- end -}}
+  {{- end -}}
+{{- end -}}
+
+[user]
+    name = "{{ $defaultUsername }}"
+    email = "{{ $defaultUserEmail }}"
+    signingkey = "{{ $defaultUserSigningkey }}"
+[gpg]
+    format = ssh
+[gpg "ssh"]
+    program = "{{ $program }}"
+    allowedSignersFile = "{{ $allowedSignersFile }}"
+[commit]
+    gpgsign = true
+    template = ~/.gitmessage
+[tag]
+    forceSignAnnotated = true
+[alias]
+    pom = push origin main -u
+    cim = "!f() { git commit -m \"$*\"; }; f"
+    ci = commit
+    co = checkout
+    cm = checkout main
+    cb = checkout -b
+    st = status -sb
+    sf = show --name-only
+    lg = log --pretty=format:'%Cred%h%Creset %C(bold)%cr%Creset %Cgreen<%an>%Creset %s' --max-count=30
+    incoming = !(git fetch --quiet && git log --pretty=format:'%C(yellow)%h %C(white)- %C(red)%an %C(white)- %C(cyan)%d%Creset %s %C(white)- %ar%Creset' ..@{u})
+    outgoing = !(git fetch --quiet && git log --pretty=format:'%C(yellow)%h %C(white)- %C(red)%an %C(white)- %C(cyan)%d%Creset %s %C(white)- %ar%Creset' @{u}..)
+    unstage = reset HEAD --
+    undo = checkout --
+    rollback = reset --soft HEAD~1
+
+    # gpg signing
+{{- range splitList "\n" $deviceNotes -}}
+  {{- $entry := . | trim -}}
+  {{- if ne $entry "" -}}
+    {{- $type := index (split ":" $entry) "_0" -}}
+    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
+    {{- if eq $type "gpg" -}}
+      {{- warnf "[gitconfig] matched \"%s\" for GPG alias" $name -}}
+      {{- $item := onepassword $name "Private" $op.account -}}
+      {{- $f := dict -}}
+      {{- range $item.fields -}}
+        {{- if hasKey . "value" -}}
+          {{- $_ := set $f .label .value -}}
+        {{- end -}}
+      {{- end -}}
+      {{- $gpgAlias := index $f "gpg alias" -}}
+      {{- $gpgUsername := index $f "gpg username" -}}
+      {{- $gpgEmail := index $f "gpg email" -}}
+      {{- $gpgFingerprint := index $f "fingerprint" }}
+    gpg{{ $gpgAlias }} = !(git config user.name '{{ $gpgUsername }}' && git config user.email '{{ $gpgEmail }}' && git config --replace-all user.signingkey {{ $gpgFingerprint }} && git config gpg.format openpgp)
+    {{- end -}}
+  {{- end -}}
+{{- end }}
+
+    # ssh signing
+{{- range splitList "\n" $deviceNotes -}}
+  {{- $entry := . | trim -}}
+  {{- if ne $entry "" -}}
+    {{- $type := index (split ":" $entry) "_0" -}}
+    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
+    {{- if eq $type "ssh" -}}
+      {{- warnf "[gitconfig] matched \"%s\" for SSH alias" $name -}}
+      {{- $item := onepassword $name "Private" $op.account -}}
+      {{- $f := dict -}}
+      {{- range $item.fields -}}
+        {{- if hasKey . "value" -}}
+          {{- $_ := set $f .label .value -}}
+        {{- end -}}
+      {{- end -}}
+      {{- $sshAlias := index $f "ssh alias" -}}
+      {{- $sshUsername := index $f "ssh username" -}}
+      {{- $sshEmail := index $f "ssh email" -}}
+      {{- $sshPublicKey := index $f "public key" }}
+    ssh{{ $sshAlias }} = !(git config user.name '{{ $sshUsername }}' && git config user.email '{{ $sshEmail }}' && git config --replace-all user.signingkey '{{ $sshPublicKey }}' && git config gpg.format ssh)
+    {{- end -}}
+  {{- end -}}
+{{- end }}
+[core]
+    autocrlf = input
+    editor = vim
+    excludesfile = "{{ $excludesFile }}"
+    sshCommand = "{{ $sshCommand }}"
+{{- if eq .chezmoi.os "linux" }}
+    hooksPath = "{{ .chezmoi.homeDir }}/.local/share/ggshield/git-hooks"
+{{- end }}
+[merge]
+    commit = yes
+    ff = yes
+[push]
+    autoSetupRemote = true
+{{- /* Every workspace this device's 1Password note names after one of its SSH keys -- a
+       `ws:<alias>` field, the directory the shell's <alias> workspace alias cds into -- commits and
+       signs as that key's identity, which the write-git-identities scripts write to
+       ~/.config/git/identities/<alias>. [user] above is the first ssh: entry's identity, for every
+       repository outside them. The includes come after it so that they win, shallowest first so
+       that a workspace inside another wins over it, and before ~/.gitconfig.local so that the
+       machine keeps the last word. Linux and Android only, where those scripts run: Windows'
+       projects live in WSL.
+
+       On WSL and Android a remote on a provider's own SSH host, which no Host block of the SSH
+       config names, connects through the workspace's key too: the scripts write
+       ~/.config/git/remotes/<alias>, which rewrites such a remote to that key's alias of the host.
+       Those includes come deepest first, because for url.<base>.insteadOf git takes the first of two
+       matches of the same length. See "Git Identities per Workspace" in AGENTS.md. */ -}}
+{{- if or (eq .chezmoi.os "linux") (eq .chezmoi.os "android") }}
+{{- $git := includeTemplate "lib-git-identities.tmpl" . | fromJson }}
+{{- if $git.workspaces }}
+
+# each workspace commits and signs as the identity it is named after, from 1Password
+{{- range $git.workspaces }}
+[includeIf "gitdir:{{ .dir }}"]
+    path = ~/.config/git/identities/{{ .alias }}
+{{- end }}
+{{- end }}
+{{- if $git.remoteIncludes }}
+
+# and a remote on a provider's own SSH host connects through that identity's key: deepest first,
+# because git takes the first of two equally long insteadOf matches
+{{- range $git.remoteIncludes }}
+[includeIf "gitdir:{{ .dir }}"]
+    path = ~/.config/git/remotes/{{ .alias }}
+{{- end }}
+{{- end }}
+{{- end }}
+
+# machine-local config kept out of this public repo, read last so that it wins; git skips the
+# include silently when the file does not exist
+[include]
+    path = ~/.gitconfig.local

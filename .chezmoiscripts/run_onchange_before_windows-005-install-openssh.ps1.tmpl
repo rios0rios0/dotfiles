@@ -1,0 +1,201 @@
+# Installs Win32-OpenSSH for the current user, from its portable ZIP, in
+# %LOCALAPPDATA%\Programs\OpenSSH: the SSH client that Git (core.sshCommand in dot_gitconfig.tmpl),
+# PowerShell 7 (dot_config/powershell/profile.ps1) and WSL (run_before_linux-006-link-openssh) run
+# in place of Windows' own. See "Post-Quantum SSH" in AGENTS.md.
+#
+# Windows' client, C:\Windows\System32\OpenSSH, is OpenSSH_for_Windows 9.5p2: it has no ML-KEM, and
+# it exchanges keys with GitHub over classical curve25519-sha256. 10.4 negotiates
+# mlkem768x25519-sha256 with GitHub, GitLab and Bitbucket, and the KexAlgorithms removal list in
+# dot_ssh/config.tmpl leaves those hosts no classical exchange, so 9.5 fails there instead of
+# falling back.
+#
+# The portable ZIP, never the MSI (winget's Microsoft.OpenSSH.Preview): even with ADDLOCAL=Client
+# the MSI installs and starts the ssh-agent service, which takes \\.\pipe\openssh-ssh-agent, the
+# pipe 1Password's agent answers on, and it adds sshd with an inbound firewall rule on TCP 22 and
+# puts itself first on the machine's PATH. The ZIP needs no administrator, service, PATH or firewall
+# change. Nothing here runs the ZIP's install-sshd.ps1 or any other script of its: they set up
+# services.
+#
+# A `run_onchange_before_` script: it runs before chezmoi writes a file, so the gitconfig and the
+# SSH config that need this client never land without it, and again whenever this text changes --
+# a new pin, or the line below, which says whether ssh.exe was there when chezmoi rendered it, so
+# that an install deleted by hand comes back with the next apply:
+#   installed: {{ $localAppData := env "LOCALAPPDATA" }}{{ if and $localAppData (stat (joinPath $localAppData "Programs" "OpenSSH" "ssh.exe")) }}yes{{ else }}no{{ end }}
+#
+# An install whose ssh.exe has the pinned digest is left alone, however it got there. Anything else
+# is replaced whole: the ZIP must have its pinned digest, it is expanded beside the folder, ssh.exe
+# and ssh-add.exe must carry a valid Authenticode signature from Microsoft, and the folder in place
+# is renamed aside before the new one is renamed in, so the folder always holds one install or the
+# other, never part of each. Windows refuses to rename a folder while a program in it is running,
+# so an ssh.exe in use stops an upgrade before anything has moved. Every failure stops the apply
+# before a file is written, and the next apply tries again.
+#
+# The folder is a parameter for test-install-openssh-windows.ps1, which dot-sources this file;
+# chezmoi passes nothing.
+
+param(
+    [string]$Folder = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "Programs\OpenSSH" })
+)
+
+$prefix = "openssh"
+
+# The pin. To bump it, take the version and the `digest` of OpenSSH-Win64.zip from
+# https://api.github.com/repos/PowerShell/Win32-OpenSSH/releases/latest, and the SHA-256 of the
+# ssh.exe inside it (`unzip -p OpenSSH-Win64.zip OpenSSH-Win64/ssh.exe | sha256sum`), which an
+# apply with the old one stops on and prints. The ZIP's digest proves the download is the release;
+# ssh.exe's tells the pinned version, already installed, from any other. The signer check still
+# refuses an ssh.exe or ssh-add.exe that Microsoft did not sign.
+$version = "10.4.0.0p1-Preview"
+$archiveSha256 = "b67ff8becd203502190ec42ac7787c24c2cd3325ed7700485fe7a1c83d2a7957"
+$clientSha256 = "ee115a1b833261034dcb2e5b862e6571f6dcedc084c555ea0df45ae7fd42c5e0"
+$signer = "Microsoft Corporation"
+
+# Downloads a URL to a file, reads a file's Authenticode signature and renames a folder: each a
+# function of its own, so that test-install-openssh-windows.ps1 can replace it -- the test runs
+# where Get-AuthenticodeSignature does not exist, and refuses a rename the way Windows does while a
+# program in the folder runs.
+function Save-Download {
+    param([string]$Uri, [string]$Path)
+
+    Invoke-WebRequest -Uri $Uri -OutFile $Path -UseBasicParsing
+}
+
+function Get-AuthenticodeSigner {
+    param([string]$Path)
+
+    $signature = Get-AuthenticodeSignature -LiteralPath $Path
+    $name = if ($signature.SignerCertificate) { $signature.SignerCertificate.GetNameInfo("SimpleName", $false) }
+    return [pscustomobject]@{ Status = "$($signature.Status)"; Name = $name }
+}
+
+function Move-Folder {
+    param([string]$Path, [string]$Destination)
+
+    [System.IO.Directory]::Move($Path, $Destination)
+}
+
+function Get-Sha256 {
+    param([string]$Path)
+
+    return (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash
+}
+
+# Puts the expanded release in the folder's place by renaming, never by copying over it. The folder
+# in place goes aside first: when Windows refuses that, nothing has moved yet. When the release then
+# cannot move in, the old folder moves back.
+function Switch-Install {
+    param([string]$Release, [string]$Folder)
+
+    $previous = $null
+    if (Test-Path -LiteralPath $Folder) {
+        $previous = "$Folder.old-$([guid]::NewGuid())"
+        try {
+            Move-Folder -Path $Folder -Destination $previous
+        }
+        catch {
+            throw "$Folder could not be moved aside, most likely because a program in it is running (an SSH session, a git fetch or push): the installed version is left as it was; close that program and apply again ($($_.Exception.Message))"
+        }
+    }
+    try {
+        Move-Folder -Path $Release -Destination $Folder
+    }
+    catch {
+        $reason = $_.Exception.Message
+        if ($previous) {
+            try {
+                Move-Folder -Path $previous -Destination $Folder
+            }
+            catch {
+                throw "the new install could not be moved into $Folder ($reason), nor the previous one back from $previous ($($_.Exception.Message)): rename $previous to $Folder by hand"
+            }
+        }
+        throw "the new install could not be moved into $Folder, which holds what it held before ($reason)"
+    }
+    if ($previous) {
+        Remove-Item -LiteralPath $previous -Recurse -Force -ErrorAction SilentlyContinue
+        if (Test-Path -LiteralPath $previous) {
+            Write-Host "[$prefix] WARN: the previous install is left in $previous; delete it once nothing in it is running"
+        }
+    }
+}
+
+# Installs the pinned release in the folder unless its ssh.exe already has the pinned digest.
+# Throws on any failure, with the folder as it was and nothing left beside it.
+function Install-OpenSsh {
+    param(
+        [string]$Folder,
+        [string]$Uri = "https://github.com/PowerShell/Win32-OpenSSH/releases/download/$version/OpenSSH-Win64.zip",
+        [string]$ZipSha256 = $archiveSha256,
+        [string]$SshSha256 = $clientSha256
+    )
+
+    $ErrorActionPreference = "Stop"
+    if (-not $Folder) {
+        throw "LOCALAPPDATA is not set, so there is no folder to install it in"
+    }
+
+    $client = Join-Path $Folder "ssh.exe"
+    if ((Test-Path -LiteralPath $client -PathType Leaf) -and (Get-Sha256 -Path $client) -eq $SshSha256) {
+        Write-Host "[$prefix] Win32-OpenSSH $version is already installed in $Folder"
+        return
+    }
+
+    Write-Host "[$prefix] installing Win32-OpenSSH $version in $Folder..."
+    $parent = Split-Path -Parent $Folder
+    New-Item -ItemType Directory -Path $parent -Force | Out-Null
+    # Beside the folder, so that the release moves in by a rename on the same volume.
+    $work = Join-Path $parent "$(Split-Path -Leaf $Folder).staging-$([guid]::NewGuid())"
+    New-Item -ItemType Directory -Path $work | Out-Null
+    # Windows PowerShell 5.1 redraws the progress bar for every chunk, which slows the download and
+    # the expansion by an order of magnitude.
+    $ProgressPreference = "SilentlyContinue"
+    try {
+        $zip = Join-Path $work "OpenSSH-Win64.zip"
+        Save-Download -Uri $Uri -Path $zip
+        $actual = Get-Sha256 -Path $zip
+        if ($actual -ne $ZipSha256) {
+            throw "SHA-256 mismatch for $Uri (expected $ZipSha256, got $actual)"
+        }
+
+        $expanded = Join-Path $work "expanded"
+        Expand-Archive -LiteralPath $zip -DestinationPath $expanded
+        $release = Join-Path $expanded "OpenSSH-Win64"
+        foreach ($name in "ssh.exe", "ssh-add.exe") {
+            if (-not (Test-Path -LiteralPath (Join-Path $release $name) -PathType Leaf)) {
+                throw "the archive holds no OpenSSH-Win64\$name"
+            }
+        }
+        # The archive's digest already proved these bytes; this checks that the pin the skip above
+        # compares against still describes them. A stale one would never match, and every run would
+        # download and install the same release again.
+        $actual = Get-Sha256 -Path (Join-Path $release "ssh.exe")
+        if ($actual -ne $SshSha256) {
+            throw "ssh.exe in the archive does not have the pinned SHA-256 ${SshSha256}; update `$clientSha256 to $($actual.ToLowerInvariant())"
+        }
+        foreach ($name in "ssh.exe", "ssh-add.exe") {
+            $signature = Get-AuthenticodeSigner -Path (Join-Path $release $name)
+            if ($signature.Status -ne "Valid" -or $signature.Name -ne $signer) {
+                throw "$name is not validly signed by $signer (signature: $($signature.Status), signed by: '$($signature.Name)')"
+            }
+        }
+
+        Switch-Install -Release $release -Folder $Folder
+        Write-Host "[$prefix] installed Win32-OpenSSH $version in $Folder"
+    }
+    finally {
+        Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
+
+# Dot-sourcing the script, as `make test ONLY=install-openssh-windows` does, stops here with the
+# functions defined; running it installs the client.
+if ($MyInvocation.InvocationName -eq ".") { return }
+
+try {
+    Install-OpenSsh -Folder $Folder
+}
+catch {
+    Write-Host "[$prefix] ERROR: Win32-OpenSSH $version is not installed: $_"
+    Write-Host "[$prefix] ERROR: the apply stops here, before chezmoi writes a file that needs it; the next apply tries again"
+    exit 1
+}

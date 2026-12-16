@@ -1,0 +1,53 @@
+#!{{ lookPath "bash" }}
+
+# Removes dependencies that this repository used to install on Android (Termux)
+# but no longer declares in run_once_before_android-002-install-dependencies.sh.tmpl.
+#
+# This is a `run_onchange_` script: chezmoi re-runs it whenever the tombstone list
+# below changes, and every handler is idempotent, so it is a silent no-op once a
+# machine is clean. See `.docs/dependency-lifecycle.md` for why this exists.
+
+set -euo pipefail
+
+{{ template "lib-remove-dependencies.sh" }}
+
+# Format: "<strategy>:<target>" -- strategies are defined in the library above.
+# Add one group per removal, newest first, and reference the pull request that
+# dropped the installer so the entry can be retired once every machine has
+# converged (a commit hash from the feature branch changes when the branch is
+# rebased before merge).
+TOMBSTONES=(
+    # zsh-histdb -- replaced in #273 (2026-10-27) by Atuin, as on Linux. zinit's checkout of the plugin,
+    # and the link into Oh My Zsh's custom plugins that .zshrc made. ~/.histdb is deliberately NOT
+    # listed: it is the history itself, which Atuin imported (.docs/atuin-sync.md) and which stays
+    # as a fallback.
+    "path:$HOME/.local/share/zinit/plugins/larkery---zsh-histdb"
+    "path:$HOME/.oh-my-zsh/custom/plugins/zsh-histdb"
+
+    # The GitHub Copilot and Codex CLIs -- removed in #260 (2026-10-27), as on Linux and
+    # Windows. Codex was the wrapper run_once_before_android-001f wrote into ~/.local/bin,
+    # the release builds it kept under ~/.local/share/codex, and its update-check stamp and
+    # log; the npm package is listed too, for a device that still holds the install the
+    # wrapper replaced. ~/.codex and ~/.copilot are deliberately NOT listed: they hold
+    # logins and history.
+    "npm_global:@github/copilot"
+    "npm_global:@openai/codex"
+    "path:$HOME/.local/bin/codex"
+    "path:$HOME/.local/share/codex"
+    "path:${XDG_CACHE_HOME:-$HOME/.cache}/codex-wrapper"
+
+    # `keychain` -- removed in bec4050 (2026-07-23). It cannot pin the agent
+    # socket path on Termux (it records whichever random path ssh-agent picked,
+    # and ignores a pre-bound SSH_AUTH_SOCK), so `dot_zshrc.tmpl` now binds the
+    # agent itself with `ssh-agent -a ~/.ssh/agent.sock` and no longer calls it
+    "apt:keychain"
+
+    # Gemini CLI -- removed in 601cbeb (2026-07-21)
+    "npm_global:@google/gemini-cli"
+
+    # `gh-copilot` extension, deprecated in favor of the agentic GitHub Copilot
+    # CLI -- removed in 601cbeb (2026-07-21)
+    "gh_extension:github/gh-copilot"
+)
+
+apply_tombstones "${TOMBSTONES[@]}"

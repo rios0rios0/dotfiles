@@ -1,0 +1,3 @@
+kind: 'Security'
+body: 'rotated the OmniRoute and home-secrets backup keys to post-quantum keys (ML-KEM-768 + X25519, the `omniroute-backup-pq.age` and `secrets-backup-pq.age` items in 1Password); each machine fetches the new keys on its next apply, and the backup keys they replace are kept beside them as `<key>.old-<UTC time>`'
+time: '2026-12-15T00:31:51.502565721Z'

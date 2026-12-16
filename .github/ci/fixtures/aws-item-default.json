@@ -1,0 +1,31 @@
+{
+  "id": "mock-aws-default-id",
+  "title": "Default AWS Profile",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "profile",
+      "label": "profile",
+      "type": "STRING",
+      "value": "default"
+    },
+    {
+      "id": "access_key_id",
+      "label": "access key id",
+      "type": "STRING",
+      "value": "fixture-aws-key-id-default-placeholder"
+    },
+    {
+      "id": "secret_access_key",
+      "label": "secret access key",
+      "type": "CONCEALED",
+      "value": "fixture-aws-secret-default-placeholder"
+    },
+    {
+      "id": "region",
+      "label": "region",
+      "type": "STRING",
+      "value": "eu-west-1"
+    }
+  ]
+}

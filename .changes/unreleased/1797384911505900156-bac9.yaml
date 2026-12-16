@@ -1,0 +1,3 @@
+kind: 'Removed'
+body: 'removed the chezmoi age key and everything that served it: the `encryption` and `age` settings of `.chezmoi.yaml.tmpl`, its entry in `.chezmoidata/age-keys.yaml`, `~/.age_recipients`, the Windows key export, the chezmoi key of the Linux one, and the check both ran that the `age` on `PATH` could use it; `.chezmoiremove` deletes `~/.ssh/chezmoi` and `~/.age_recipients` from every machine, the Linux export now only warns when a key cannot be fetched, and a config rendered before keeps an `encryption: age` that nothing uses until its next `chezmoi init`'
+time: '2026-12-16T01:35:11.505847245Z'

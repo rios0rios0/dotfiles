@@ -1,0 +1,8 @@
+#!/data/data/com.termux/files/usr/bin/bash
+
+# Runs a command under termux-etc-seccomp, which:
+#   1. Redirects /etc/ paths (resolv.conf, hosts, SSL certs) to $PREFIX/etc/
+#   2. Suppresses SIGSYS from Android's seccomp for blocked syscalls (e.g., faccessat2)
+# This replaces the previous proot-distro Alpine wrapper, running natively in Termux.
+
+exec termux-etc-seccomp "$@"

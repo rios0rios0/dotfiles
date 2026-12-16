@@ -1,0 +1,150 @@
+{{- /*
+TODO: The IdentityFile logic is inverted on Android (uses private key), all other OSes use public key.
+This is because on Android (Termux) only private keys are usable, while other platforms require public keys for SSH config.
+*/ -}}
+{{- $deviceName := .deviceName -}}
+{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
+{{- $isAndroid := eq .chezmoi.os "android" -}}
+{{- $isWindows := eq .chezmoi.os "windows" -}}
+{{- /* The key exchanges GitHub, GitLab and Bitbucket get: OpenSSH's defaults without the classical
+       ones, which leaves the post-quantum hybrids. A removal list, because OpenSSH rejects the
+       whole file over a list that names an algorithm it lacks. See "Post-Quantum SSH" in
+       AGENTS.md. */ -}}
+{{- $postQuantumOnly := "-*curve25519*,ecdh-*,diffie-hellman-*" -}}
+
+{{- warnf "[ssh-config] fetching Device: %s..." $deviceName -}}
+{{- $deviceNotes := "" -}}
+{{- range (onepassword (printf "Device: %s" $deviceName) "personal" $op.account).fields -}}
+  {{- if and (eq .label "notesPlain") (hasKey . "value") -}}
+    {{- $deviceNotes = .value -}}
+  {{- end -}}
+{{- end -}}
+
+###### VCS #######################################################################
+# KexAlgorithms is a removal list: it drops every classical key exchange and keeps the post-quantum
+# hybrids, mlkem768x25519 and sntrup761x25519. A client with neither, such as Windows' own OpenSSH
+# 9.5, then fails these hosts instead of falling back, and still reads the file, which a list naming
+# mlkem768x25519-sha256 would stop it doing. Azure DevOps offers only classical exchanges, so its
+# hosts keep the defaults.
+{{- range splitList "\n" $deviceNotes -}}
+  {{- $entry := . | trim -}}
+  {{- if ne $entry "" -}}
+    {{- $type := index (split ":" $entry) "_0" -}}
+    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
+    {{- if eq $type "ssh" -}}
+      {{- warnf "[ssh-config] matched \"%s\" for VCS hosts" $name -}}
+      {{- $item := onepassword $name "Private" $op.account -}}
+      {{- $sshName := $item.title | trim -}}
+      {{- $f := dict -}}
+      {{- range $item.fields -}}
+        {{- if hasKey . "value" -}}
+          {{- $_ := set $f .label .value -}}
+        {{- end -}}
+      {{- end -}}
+      {{- $sshAlias := index $f "ssh alias" | trim -}}
+      {{- /* Every IdentityFile below is in double quotes: OpenSSH splits an unquoted path at its
+             spaces, which a 1Password title may hold, and then refuses the whole file. */ -}}
+      {{- $identityFile := "" -}}
+      {{- if $isAndroid -}}
+        {{- $identityFile = (print "~/.ssh/" $sshName) -}}
+      {{- else -}}
+        {{- $identityFile = (print "~/.ssh/" $sshName ".pub") -}}
+      {{- end }}
+
+Host github.com-{{ $sshAlias }}
+{{- if $isWindows }}
+  HostName ssh.github.com
+  Port 443
+{{- else }}
+  HostName github.com
+  ProxyCommand sh -c 'nc -z -w 5 %h %p 2>/dev/null && exec nc %h %p || exec nc ssh.github.com 443'
+{{- end }}
+  IdentityFile "{{ $identityFile }}"
+  IdentitiesOnly yes
+  KexAlgorithms {{ $postQuantumOnly }}
+
+Host gist.github.com-{{ $sshAlias }}
+{{- if $isWindows }}
+  HostName ssh.github.com
+  Port 443
+{{- else }}
+  HostName gist.github.com
+  ProxyCommand sh -c 'nc -z -w 5 %h %p 2>/dev/null && exec nc %h %p || exec nc ssh.github.com 443'
+{{- end }}
+  IdentityFile "{{ $identityFile }}"
+  IdentitiesOnly yes
+  KexAlgorithms {{ $postQuantumOnly }}
+
+Host gitlab.com-{{ $sshAlias }}
+{{- if $isWindows }}
+  HostName altssh.gitlab.com
+  Port 443
+{{- else }}
+  HostName gitlab.com
+  ProxyCommand sh -c 'nc -z -w 5 %h %p 2>/dev/null && exec nc %h %p || exec nc altssh.gitlab.com 443'
+{{- end }}
+  IdentityFile "{{ $identityFile }}"
+  IdentitiesOnly yes
+  KexAlgorithms {{ $postQuantumOnly }}
+
+# Azure DevOps
+Host dev.azure.com-{{ $sshAlias }}
+  HostName ssh.dev.azure.com
+  IdentityFile "{{ $identityFile }}"
+  IdentitiesOnly yes
+
+Host visualstudio.com-{{ $sshAlias }}
+  HostName vs-ssh.visualstudio.com
+  IdentityFile "{{ $identityFile }}"
+  IdentitiesOnly yes
+
+# Atlassian
+Host bitbucket.org-{{ $sshAlias }}
+{{- if $isWindows }}
+  HostName altssh.bitbucket.org
+  Port 443
+{{- else }}
+  HostName bitbucket.org
+  ProxyCommand sh -c 'nc -z -w 5 %h %p 2>/dev/null && exec nc %h %p || exec nc altssh.bitbucket.org 443'
+{{- end }}
+  IdentityFile "{{ $identityFile }}"
+  IdentitiesOnly yes
+  KexAlgorithms {{ $postQuantumOnly }}
+
+    {{- end -}}
+  {{- end -}}
+{{- end }}
+
+###### PEM #######################################################################
+{{- range splitList "\n" $deviceNotes -}}
+  {{- $entry := . | trim -}}
+  {{- if ne $entry "" -}}
+    {{- $type := index (split ":" $entry) "_0" -}}
+    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
+    {{- if eq $type "pem" -}}
+      {{- warnf "[ssh-config] matched \"%s\" for PEM hosts" $name -}}
+      {{- $item := onepassword $name "Private" $op.account -}}
+      {{- $pemName := $item.title | trim -}}
+      {{- $f := dict -}}
+      {{- range $item.fields -}}
+        {{- if hasKey . "value" -}}
+          {{- $_ := set $f .label .value -}}
+        {{- end -}}
+      {{- end -}}
+      {{- $alias := index $f "pem host alias" | trim -}}
+      {{- $host := index $f "pem host" | trim -}}
+      {{- $user := index $f "pem user" | trim -}}
+      {{- /* The action before the block leaves its right side untrimmed, as the VCS section's does:
+             a `-}}` there eats the newlines before Host, which then runs on from the PEM header, a
+             comment, or from the host before it, where OpenSSH refuses the whole file. */ -}}
+      {{- $pemIdentityFile := (print "~/.ssh/" $pemName ".pem") }}
+
+Host {{ $alias }}
+  HostName {{ $host }}
+  User {{ $user }}
+  IdentityFile "{{ $pemIdentityFile }}"
+  IdentitiesOnly yes
+
+    {{- end -}}
+  {{- end -}}
+{{- end }}

@@ -1,0 +1,34 @@
+{{- $llm := includeTemplate "lib-local-llm.tmpl" . | fromJson -}}
+# Ollama, the local model server: one of OmniRoute's providers.
+#
+# A user unit, where Ollama's own installer writes a system one: the binary, the models and this
+# file all live under $HOME, so installing and reconfiguring the server needs no root, and its
+# settings come from .chezmoidata/local-llm.yaml instead of a drop-in under /etc that nothing
+# tracks. run_onchange_after_linux-009-setup-ollama.sh installs the binary behind ExecStart and
+# restarts this unit whenever the rendered file changes.
+#
+# See CLAUDE.md, "Local Model Server (Ollama)".
+
+[Unit]
+Description=Ollama local model server (an OmniRoute provider)
+Documentation=https://docs.ollama.com/faq
+
+[Service]
+ExecStart=%h/.local/bin/ollama serve
+# Loopback only, on IPv4: Docker Desktop dials host.docker.internal over Windows' IPv4 loopback,
+# and WSL's localhost relay puts an IPv4 socket exactly there, where `0.0.0.0` is a dual-stack
+# `[::]` that Windows sees on `::1` alone and the container's fetch fails while the server is up.
+# Tailscale Serve, for another machine's OmniRoute, forwards the tailnet's port to this same
+# localhost. The API has no authentication; the LAN and tailnet cannot reach it directly.
+Environment=OLLAMA_HOST=127.0.0.1:11434
+# The window from local-llm.yaml's contextTokens, which OmniRoute cannot read from the server.
+Environment=OLLAMA_CONTEXT_LENGTH={{ int $llm.contextTokens }}
+Environment=OLLAMA_KV_CACHE_TYPE={{ $llm.kvCacheType }}
+Environment=OLLAMA_KEEP_ALIVE={{ $llm.keepAlive }}
+# One model in VRAM at a time: a second one would only evict the first on a GPU this size.
+Environment=OLLAMA_MAX_LOADED_MODELS=1
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target

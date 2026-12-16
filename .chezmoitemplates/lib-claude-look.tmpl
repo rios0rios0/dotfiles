@@ -1,0 +1,21 @@
+{{- /*
+  Claude Code's look, as JSON: the colour theme, the renderer and the status line. It is
+  merged key by key into ~/.claude/settings.json by dot_claude/modify_settings.json. Change
+  the look here, never in that file.
+
+  Called through includeTemplate with the template data (.), for .chezmoi.homeDir.
+
+  - dark-ansi is the dark theme drawn in ANSI colours only, so the terminal's own palette
+    decides the hues.
+  - fullscreen is the flicker-free alt-screen renderer.
+  - The status line is dot_claude/executable_statusline-command.sh. padding 0 starts it at
+    column 0, as the zsh prompt does.
+*/ -}}
+{{- dict
+      "theme" "dark-ansi"
+      "tui" "fullscreen"
+      "statusLine" (dict
+          "type" "command"
+          "command" (printf "bash %s/.claude/statusline-command.sh" .chezmoi.homeDir)
+          "padding" 0)
+    | toJson -}}

@@ -1,0 +1,25 @@
+{
+  "id": "mock-azure-sp-second-id",
+  "title": "Second Service Principal",
+  "category": "API_CREDENTIAL",
+  "fields": [
+    {
+      "id": "tenant",
+      "label": "tenant",
+      "type": "STRING",
+      "value": "fixture-azure-tenant-2-placeholder"
+    },
+    {
+      "id": "client_id",
+      "label": "client id",
+      "type": "STRING",
+      "value": "fixture-azure-client-id-2-placeholder"
+    },
+    {
+      "id": "client_secret",
+      "label": "client secret",
+      "type": "CONCEALED",
+      "value": "fixture-azure-client-secret-2-placeholder"
+    }
+  ]
+}

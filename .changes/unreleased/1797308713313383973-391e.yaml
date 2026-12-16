@@ -1,0 +1,3 @@
+kind: 'Security'
+body: 'restarted the history from a single commit that holds the files of the previous `main` unchanged, so that no copy encrypted to the classic age keys or to the SSH key before them stays fetchable from the public repository: the earlier history, with its pull requests, issues, releases and tags, moved to the private `rios0rios0/dotfiles-archive`, and the home guide now tells every agent never to push to `rios0rios0/dotfiles` from a clone made before the restart'
+time: '2026-12-15T04:25:13.313266526Z'
