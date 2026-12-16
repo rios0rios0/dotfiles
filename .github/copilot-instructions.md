@@ -417,7 +417,7 @@ resolver; see "NVM Resolution Must Agree With NVM" in `AGENTS.md`.
 
 ### Adding a Secret
 Every token lives in 1Password as fields; the repository holds only the files' layouts (see "No Ciphertext in the Repository" in `AGENTS.md`).
-1. A credential a config file needs is one item per registry, profile or account in the `Private` vault, listed as `<type>:<Item Name>` on the note of each device that needs it; the file's template iterates over them at render time (`docker:`, `npm:`, `aws:`, `azure-sp:`), through `.chezmoitemplates/lib-device-items.tmpl`, and skips an incomplete item with a warning
+1. A credential a config file needs is one item per registry, profile or account in the `Private` vault, named `<context>@<target>.<type>` with no spaces (see "Item names" in `AGENTS.md`), listed as `<type>:<Item Name>` on the note of each device that needs it; the file's template iterates over them at render time (`docker:`, `npm:`, `aws:`, `azure-sp:`), through `.chezmoitemplates/lib-device-items.tmpl`, and skips an incomplete item with a warning
 2. A value only a shell needs is a `cred:NAME` field on the device note, which the credential loader exports at runtime
 3. Never a whole file in 1Password. Profile names, feed URLs and organisation names are item fields, never repository content, and item titles appear only on device notes: the repository uses generic names
 4. Give `.github/ci/fixtures/mock-op.sh` the items, with `fixture-<what>-placeholder` values, list them on the fixture device note, and check the render byte for byte in `make test ONLY=template-render`

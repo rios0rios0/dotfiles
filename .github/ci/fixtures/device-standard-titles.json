@@ -1,0 +1,12 @@
+{
+  "id": "mock-device-standard-titles-id",
+  "title": "Device: standard-titles",
+  "fields": [
+    {
+      "id": "notesPlain",
+      "type": "STRING",
+      "label": "notesPlain",
+      "value": "docker:mine@registry.example.test.docker\ndocker:registry.bare.test"
+    }
+  ]
+}

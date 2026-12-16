@@ -106,6 +106,18 @@ if [[ -f "$docker_tmpl" ]]; then
         cat "$err_file" >&2 || true
         EXIT_CODE=1
     fi
+
+    # An item without `registry name` names its registry by its title: the host in a
+    # `<context>@<host>.docker` title ("Item names" in AGENTS.md), or the whole title.
+    if output=$(chezmoi execute-template --config="$TMPDIR/chezmoi.yaml" \
+        --override-data '{"deviceName":"standard-titles"}' <"$docker_tmpl" 2>"$err_file") &&
+        [[ "$(jq -r '.auths | keys | join(" ")' <<<"$output" 2>/dev/null)" == "registry.bare.test registry.example.test" ]]; then
+        echo "[test-template-render] PASS: dot_docker/config.json.tmpl names a registry by its item's title" >&2
+    else
+        echo "[test-template-render] FAIL: dot_docker/config.json.tmpl did not name the registries by their titles: ${output:-}" >&2
+        cat "$err_file" >&2 || true
+        EXIT_CODE=1
+    fi
 fi
 
 # Parse the complete shell template for both supported platforms.

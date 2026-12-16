@@ -35,6 +35,11 @@ touching a machine, or the first `chezmoi init --apply` aborts halfway through r
 | An Azure service principal item per service principal, with `tenant`, `client id` and `client secret` (concealed) fields, listed as `azure-sp:<Item Name>` on the note of each device that uses it | `Private`  | `dot_azure/private_service_principal_entries.json.tmpl` renders each into `~/.azure/service_principal_entries.json` (Windows only). A device that lists none gets no file |
 | `Wakatime` item with `api key` and `hidden projects` fields                                                           | `personal` | `dot_wakatime.cfg.tmpl` (Windows only)                                                                                                                                   |
 
+Name each item a device note lists `<context>@<target>.<type>`, with no spaces: `mine@ghcr.io.docker`
+for a personal registry, `acme@prod.aws` for an organisation's AWS profile, and `<device>@<context>.ssh`
+for an SSH key, as in `laptop@mine.ssh`. `<context>` is `mine` or the organisation's short name, the
+one its `ws:` field uses; "Item names" in `AGENTS.md` gives every type's shape.
+
 `deviceName` starts from `CHEZMOI_DEVICE` when that variable is set and from the hostname
 otherwise, and `.chezmoi.yaml.tmpl` then lowercases the value and replaces spaces with dashes in
 both cases. Name the note after that normalized form: a hostname or `CHEZMOI_DEVICE` of `My Laptop`
