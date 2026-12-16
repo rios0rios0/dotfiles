@@ -100,6 +100,7 @@ that way:
 | `shell-credentials` | 1Password credential/workspace loading and removal |
 | `clipboard-shim` | Claude Code clipboard shim (Ctrl+V image paste) |
 | `nvm-resolution` | NVM default-alias resolution in dot_zshenv |
+| `gvm-resolution` | the Go dot_zshenv puts first: gvm's inherited selection and pkgset, else the newest; an inherited `GOROOT` for another root unset; interactive shells on gvm's default; none on Android |
 | `install-nvm` | install_nvm: npm upgraded after the LTS, before the first global install; a new LTS's global packages carried one at a time, what is never carried, a failure retried once and then only warned about, the old version named |
 | `claude-install` | Claude Code's native build: the launcher check, both failures, the verify and the npm tombstone |
 | `aisync-install` | install_aisync: the install when missing, the self-update on every run (as terra's), its failure only warning, none on Android |
@@ -582,9 +583,10 @@ installs both halves:
    the built-in directory, so the script adds the `claude-plugins-official` marketplace first. The
    ids are that marketplace's because aifiles' `settings.json` and earlier project-scope installs
    use them, and two ids for one plugin would start two copies of its server.
-2. **No server lives in a toolchain's per-version tree.** `dot_zshenv.tmpl` puts only the newest
-   Go's GVM pkgset and NVM's default Node on `PATH`, so a plain `go install` would vanish at the next
-   Go upgrade and a plain `npm install -g` at the next Node one. That is how both npm servers went
+2. **No server lives in a toolchain's per-version tree.** `dot_zshenv.tmpl` puts one Go's GVM
+   pkgset on `PATH` -- the version gvm chose in the shell it came from, else the newest (see "Go
+   Resolution Must Agree With GVM") -- and NVM's default Node, so a plain `go install` would vanish
+   at the next Go upgrade or `gvm use`, and a plain `npm install -g` at the next Node one. That is how both npm servers went
    missing on alien-a51: NVM's default moved from v24 to v26 on 2026-11-02, v26's tree received
    none of v24's packages, and this script, unchanged, never ran again, so Claude Code reported
    `pyright-langserver` not found. `gopls` goes into `~/.local/bin`, and the npm servers into
@@ -629,7 +631,7 @@ apply's bash, which has to find GVM's newest Go and NVM's default Node on its ow
 
 Keep platform-specific provisioning in the platform installers: apt repositories versus binary downloads (`gh`, `kubectl`), upstream install scripts versus source builds (`terra`, `dev-toolkit`, `aisync`), pyenv versus Termux's native Python. A function moves into the library only when the same body is right on both platforms. The library is pure bash (no template directives), so `make lint ONLY=shellcheck` lints it as a plain `.sh` file, and its messages use the `[install-deps]` prefix.
 
-`install_chlog` builds chlog with `go install` from upstream's module, `github.com/luizjhonata/chlog`, at a pinned tag, stamping the version upstream's release builds carry so that a later run tells the pinned build from an older one, into `~/.local/bin` (GVM keeps only the newest Go on `PATH`). Not from the `rios0rios0/chlog` fork: it only adds a `.gitignore` change, and its `go.mod` still names upstream, so it cannot be installed under its own name. On Termux the local build is a `GOOS=android` binary, which needs no wrapper. `make test ONLY=chlog` covers it against a stubbed `go`.
+`install_chlog` builds chlog with `go install` from upstream's module, `github.com/luizjhonata/chlog`, at a pinned tag, stamping the version upstream's release builds carry so that a later run tells the pinned build from an older one, into `~/.local/bin` (a GVM pkgset belongs to one Go version, and `PATH` holds one at a time). Not from the `rios0rios0/chlog` fork: it only adds a `.gitignore` change, and its `go.mod` still names upstream, so it cannot be installed under its own name. On Termux the local build is a `GOOS=android` binary, which needs no wrapper. `make test ONLY=chlog` covers it against a stubbed `go`.
 
 Oh My Zsh is installed with `--unattended` on both platforms, so the login shell is switched explicitly right after it, and only when the install succeeded: `usermod` on Linux, Termux's `chsh -s zsh` on Android. Every remote installer in the library (Oh My Zsh, SDKMAN, NVM) goes through `run_remote_installer`, which forwards extra arguments to the script; do not reintroduce `sh -c "$(curl ...)"`, because a failed download becomes an empty command that exits 0. On Termux `install_nvm` keeps the native `nodejs` package and only enables corepack; the check is on Termux's prefix, not on where `npm` resolves from, because WSL exposes Windows' `npm` through PATH interop.
 
@@ -788,6 +790,50 @@ them, and `nvm install` ignored the outcome: when alien-a51's default moved from
 `make test ONLY=nvm-resolution` covers the resolver, including the exact shape that
 produced the bug: an LTS and a newer Current release installed side by side;
 `make test ONLY=install-nvm` covers the carry-over.
+
+## Go Resolution Must Agree With GVM
+
+`dot_zshenv.tmpl` puts a Go on `PATH` for every shell, because gvm's loader is sourced by `.zshrc`
+alone, and `make`, scripts and Claude Code's Bash tool read no `.zshrc`. gvm's choice reaches those
+shells anyway: `gvm use`, the `.go-version` its `cd` hook follows, and the default its loader
+restores in every interactive shell all export `gvm_go_name` with `GOROOT`, `GOPATH` and a `PATH`
+led by that Go, and a child inherits all of them. The block follows that choice:
+
+| The shell inherited | The block puts first |
+|---------------------|----------------------|
+| `gvm_go_name` naming an installed version | that version, with the pkgset `gvm_pkgset_name` names, or the version's `global` one once that pkgset is gone |
+| `gvm_go_name=system` and a `GOROOT` that holds `bin/go` | the Go that `GOROOT` names: gvm's installer leaves `gos/system` empty and records the Go it found in `environments/system` |
+| no selection, or one whose version was uninstalled | the newest installed version |
+
+**"Newest installed" is not gvm's choice.** Until 2026-12-16 the block always put the newest
+installed Go first and left the inherited `GOROOT` alone. A shell started from one where gvm had
+chosen another version -- a default older than the newest, a `gvm use`, or a Go installed after
+the parent started -- then ran one version's `go` against the other's standard library, and every
+build failed with `compile: version "go1.27.4" does not match go tool version "go1.27.5"`.
+
+**Keep these:**
+
+1. **Never export `GOROOT`; it is gvm's.** An inherited `GOROOT` that is not the root of the `go`
+   the block puts first -- a version since uninstalled, or one that disagrees with `gvm_go_name` --
+   is unset, and `go` then finds its root from its own binary.
+2. **A named pkgset's `GOPATH` is gvm's list.** `gvm pkgset use` exports
+   `<pkgset>:<the version's global pkgset>`, so the block writes `GOPATH` only when its first entry
+   is not the selected pkgset.
+3. **An interactive shell ends on gvm's default, as before.** `.zshrc` sources gvm's loader after
+   this block, and the loader unsets `GOROOT`, `GOPATH` and `gvm_go_name` and exports its default
+   again. One thing differs, and only in an interactive shell started from one where gvm had chosen
+   a version other than the newest: the entries the block leaves on `PATH`, behind the loader's,
+   are that version's rather than the newest's.
+4. **Switching toolchains is no reason to avoid `GOROOT`.** The block once said an exported
+   `GOROOT` broke the switch to the toolchain a `go.mod` asks for. `go` sets or clears `GOROOT`
+   itself before it re-executes another toolchain (`execGoToolchain` in
+   `cmd/go/internal/toolchain`); the error quoted there was the mismatch above.
+
+`make test ONLY=gvm-resolution` runs the block, taken from the Linux render, against a stand-in
+gvm -- its loader, `gvm use` and `gvm list`, and the environment files gvm 1.0.22 writes -- and
+fake `go` binaries that fail a build, as the real compiler does, when `GOROOT` is not their own
+root. It covers every row above, a deleted pkgset, 1, 2, interactive shells before and after
+`gvm use` (3), a machine without gvm, and the Android render, which carries no block.
 
 ## npm Is the Latest, So Claude Code Is the Native Build (Linux)
 

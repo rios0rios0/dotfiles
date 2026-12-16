@@ -415,6 +415,16 @@ warns, and
 is on PATH after installing rather than trusting the exit status. `make test ONLY=nvm-resolution` covers the
 resolver; see "NVM Resolution Must Agree With NVM" in `AGENTS.md`.
 
+### Go in Every Shell (GVM)
+`dot_zshenv.tmpl` follows gvm rather than choosing a Go of its own: a shell that inherited gvm's
+selection (`gvm_go_name`, from `gvm use` or the default gvm's loader restores in every interactive
+shell) keeps that version and its pkgset, and only a shell that inherited none gets the newest
+installed Go. It never exports `GOROOT`, and unsets an inherited one that is not the root of the
+`go` it puts first, the pairing that fails builds with
+`compile: version "goX" does not match go tool version "goY"`. A `go install`ed tool lands in one
+version's pkgset, so a CLI meant for every shell goes into `~/.local/bin`, as `gopls` and `chlog` do.
+`make test ONLY=gvm-resolution` covers it; see "Go Resolution Must Agree With GVM" in `AGENTS.md`.
+
 ### Adding a Secret
 Every token lives in 1Password as fields; the repository holds only the files' layouts (see "No Ciphertext in the Repository" in `AGENTS.md`).
 1. A credential a config file needs is one item per registry, profile or account in the `Private` vault, named `<context>@<target>.<type>` with no spaces (see "Item names" in `AGENTS.md`), listed as `<type>:<Item Name>` on the note of each device that needs it; the file's template iterates over them at render time (`docker:`, `npm:`, `aws:`, `azure-sp:`), through `.chezmoitemplates/lib-device-items.tmpl`, and skips an incomplete item with a warning

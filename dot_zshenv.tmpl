@@ -232,32 +232,65 @@ fi
 
 {{- if ne .chezmoi.os "android" }}
 # GVM - Go version manager
+#
+# gvm chooses the Go, and this block follows it. `gvm use` (which gvm's `cd` hook also runs) and the
+# default gvm's loader restores in every interactive shell -- ~/.zshrc sources scripts/gvm, after
+# this file -- export gvm_go_name together with GOROOT, GOPATH and a PATH led by that Go, and
+# everything started from such a shell inherits them: `make`, scripts, an IDE or Claude Code
+# launched from a terminal, and the shells those start. A selection whose Go is still installed is
+# kept. Only a shell that inherited none (an IDE started from Windows, a systemd unit,
+# `wsl.exe zsh -c`) gets the newest installed version, and Go's toolchain directive in go.mod still
+# picks per project. An interactive shell ends where it always did: gvm's loader, which runs after
+# this block, unsets GOROOT, GOPATH and gvm_go_name and exports its default again.
+#
+# GOROOT is gvm's to export, never this file's, and it must name the root of the `go` this block
+# puts first on PATH. Taking the newest version whatever gvm had chosen paired one version's `go`
+# with another's GOROOT, which fails every build with
+#   compile: version "go1.27.4" does not match go tool version "go1.27.5"
+# so an inherited GOROOT that names any other root -- a version since uninstalled, or one that
+# disagrees with gvm_go_name -- is unset, and go finds its root from its own binary. Exporting GOROOT
+# does not break the switch to the toolchain a go.mod asks for, as this comment once said: go sets
+# or clears GOROOT itself when it re-executes another toolchain (execGoToolchain in
+# cmd/go/internal/toolchain).
 gvmRoot="$HOME/.gvm"
 if [[ -d "$gvmRoot" ]]; then
     export GVM_ROOT="$gvmRoot"
-    # Pick the latest installed Go version that has a valid bin/ directory.
-    # Empty directories (e.g., from Go's toolchain auto-download) are skipped.
-    # Non-interactive shells just need the newest Go binary in PATH — Go's
-    # toolchain directive in go.mod handles per-project version selection.
     gvmGoVersion=""
-    for _v in $(command ls -1 "$gvmRoot/gos" 2>/dev/null | command grep -v '^system$' | sort -V); do
-        if [[ -d "$gvmRoot/gos/$_v/bin" ]]; then
-            gvmGoVersion="$_v"
+    gvmGoRoot=""
+    gvmPkgsetName="global"
+    if [[ -n "$gvm_go_name" && -x "$gvmRoot/gos/$gvm_go_name/bin/go" ]]; then
+        # an inherited selection: `gvm use <version>`, or gvm's default in the shell this one came from
+        gvmGoVersion="$gvm_go_name"
+        gvmGoRoot="$gvmRoot/gos/$gvm_go_name"
+        gvmPkgsetName="${gvm_pkgset_name:-global}"
+    elif [[ "$gvm_go_name" == "system" && -n "$GOROOT" && -x "$GOROOT/bin/go" ]]; then
+        # `gvm use system`: gos/system holds no Go, and GOROOT names the one gvm's installer found
+        gvmGoVersion="system"
+        gvmGoRoot="$GOROOT"
+        gvmPkgsetName="${gvm_pkgset_name:-global}"
+    else
+        # No selection: the latest installed Go version that has a valid bin/ directory.
+        # Empty directories (e.g., from Go's toolchain auto-download) are skipped.
+        for _v in $(command ls -1 "$gvmRoot/gos" 2>/dev/null | command grep -v '^system$' | sort -V); do
+            if [[ -d "$gvmRoot/gos/$_v/bin" ]]; then
+                gvmGoVersion="$_v"
+            fi
+        done
+        unset _v
+        [[ -z "$gvmGoVersion" ]] || gvmGoRoot="$gvmRoot/gos/$gvmGoVersion"
+    fi
+    if [[ -n "$gvmGoRoot" ]]; then
+        if [[ -n "$GOROOT" && "${GOROOT:A}" != "${gvmGoRoot:A}" ]]; then
+            unset GOROOT
         fi
-    done
-    unset _v
-    # Set up Go paths if we found a valid version.
-    # IMPORTANT: Do NOT export GOROOT. Go auto-detects it from the binary location.
-    # Exporting GOROOT breaks Go's toolchain auto-download: when go.mod requires a
-    # newer version (e.g., go1.26.1), Go downloads and re-execs the new binary, but
-    # the inherited GOROOT still points to the old version's stdlib, causing:
-    #   compile: version "go1.25.5" does not match go tool version "go1.26.1"
-    if [[ -n "$gvmGoVersion" ]]; then
-        export PATH="$gvmRoot/gos/$gvmGoVersion/bin:$PATH"
-        # Add GVM pkgsets paths (where "go install" binaries live under GVM)
-        gvmPkgset="$gvmRoot/pkgsets/$gvmGoVersion/global"
+        export PATH="$gvmGoRoot/bin:$PATH"
+        # Add GVM pkgsets paths (where "go install" binaries live under GVM). A named pkgset's
+        # GOPATH is gvm's list, that pkgset before its version's global one, and is kept as it is;
+        # a pkgset since deleted falls back to the global one.
+        gvmPkgset="$gvmRoot/pkgsets/$gvmGoVersion/$gvmPkgsetName"
+        [[ -d "$gvmPkgset" ]] || gvmPkgset="$gvmRoot/pkgsets/$gvmGoVersion/global"
         if [[ -d "$gvmPkgset" ]]; then
-            export GOPATH="$gvmPkgset"
+            [[ "${GOPATH%%:*}" == "$gvmPkgset" ]] || export GOPATH="$gvmPkgset"
             export PATH="$gvmPkgset/bin:$gvmPkgset/overlay/bin:$PATH"
         fi
     fi
