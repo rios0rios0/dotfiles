@@ -5,12 +5,22 @@
   does a `/` or a `\`. Every key is a file in ~/.ssh itself, and a `/` or a `\` would put it in a
   folder there; Windows reads `<file>:<stream>` as an alternate data stream of `<file>` (NTFS), so a
   `:` would put the key into a hidden stream of another file, and the file the SSH config names
-  would not exist. The rule is the same on every platform, so a title names a key file on all of
-  them or on none. Every SSH and PEM key writer skips such a key with a warning giving this reason:
+  would not exist. Windows refuses a file name holding a `"`, a `*`, a `<`, a `>`, a `?`, a `|` or a
+  control character, and OpenSSH reads `${...}` in an IdentityFile as an environment variable, which
+  nothing escapes, so a name holding one of those is no file the config can name on any platform.
+  The rule is the same on every platform, so a title names a key file on all of them or on none.
+  lib-key-file.tmpl gives this reason to every SSH and PEM key writer, which skips such a key with a
+  warning, and to the SSH config, which leaves out its hosts:
       {{- $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $file | trim -}}
 */ -}}
 {{- if regexMatch `[/\\]` . -}}
 its file name holds a / or a \, which would put the key in a folder of ~/.ssh
 {{- else if contains ":" . -}}
 its file name holds a :, which Windows reads as a stream of the file before it
+{{- else if regexMatch `["*<>?|]` . -}}
+its file name holds a {{ regexFind `["*<>?|]` . }}, which no Windows file name may hold
+{{- else if regexMatch `[\x00-\x1f]` . -}}
+its file name holds a control character, which no Windows file name may hold
+{{- else if contains "${" . -}}
+its file name holds a ${, which OpenSSH reads in the SSH config as an environment variable
 {{- end -}}

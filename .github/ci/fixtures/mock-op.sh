@@ -95,6 +95,12 @@ case "$CMD" in
                         # PEM host whose names are usable
                         cat "$FIXTURES_DIR/device-unsafe-names.json"
                         ;;
+                    "Device: percent-title")
+                        # A device whose SSH key and PEM host have titles holding a `%`, which OpenSSH
+                        # expands in an IdentityFile unless it is written `%%`, and keys holding what
+                        # PowerShell would expand in a double-quoted string or end a here-string at
+                        cat "$FIXTURES_DIR/device-percent-title.json"
+                        ;;
                     # The standard-titles and old-titles devices' items, which a test can tell apart
                     # from the test device's, under either name
                     "docker:mine@registry.example.test" | "mine@registry.example.test.docker")
@@ -114,6 +120,9 @@ case "$CMD" in
                     # The unsafe-names device's PEM host whose name holds a `:`; its SSH key whose name
                     # holds one is the default below
                     "pem:acme@host:2222") serve "$FIXTURES_DIR/pem-item-standard.json" ;;
+                    # The percent-title device's SSH key and PEM host
+                    "ssh:laptop@50%off") serve "$FIXTURES_DIR/ssh-item-percent.json" ;;
+                    "pem:acme@50%off") serve "$FIXTURES_DIR/pem-item-percent.json" ;;
                     # The items the test device's npm:, aws: and azure-sp: lines name, placeholders
                     # only: a registry with a scope and a token, the one that replaces npmjs, a
                     # second such that is skipped, a username and password login, the default and

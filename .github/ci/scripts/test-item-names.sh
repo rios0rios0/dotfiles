@@ -166,21 +166,33 @@ fi
 
 # --- The names no key file may have -------------------------------------------------------------
 
-# A name that still holds a `:` once the title's type is gone, or a `/` or a `\`, names no key file:
-# lib-unsafe-file-name.tmpl gives the reason, and nothing for any other name, a quote and a command
-# substitution among them.
+# A name that still holds a `:` once the title's type is gone, a `/` or a `\`, a character no
+# Windows file name may hold, or a `${`, which OpenSSH reads in the SSH config as an environment
+# variable, names no key file: lib-unsafe-file-name.tmpl gives the reason, and nothing for any other
+# name, a quote, a command substitution, a `%`, which the config writes `%%`, and a `$` before a
+# name among them. Each row is the name, a tab, and what the reason names, or nothing.
 names=(
-    'laptop@acme.ssh|'
-    'Test SSH Key.ssh|'
-    'acme@deploy.pem|'
-    "acme@it's \$(echo injected).pem|"
-    'laptop@host:22.ssh|:'
-    'acme@sub/dir.pem|/'
-    'acme@sub\dir.pem|\'
+    $'laptop@acme.ssh\t'
+    $'Test SSH Key.ssh\t'
+    $'acme@deploy.pem\t'
+    $'acme@it\'s $(echo injected).pem\t'
+    $'acme@50%off.pem\t'
+    $'acme@$HOME.pem\t'
+    $'laptop@host:22.ssh\t:'
+    $'acme@sub/dir.pem\t/'
+    $'acme@sub\\dir.pem\t\\'
+    $'acme@a"b.pem\t"'
+    $'acme@a*b.pem\t*'
+    $'acme@a?b.pem\t?'
+    $'acme@a<b.pem\t<'
+    $'acme@a>b.pem\t>'
+    $'acme@a|b.pem\t|'
+    $'acme@a\001b.pem\tcontrol character'
+    $'acme@${HOME}.pem\t${'
 )
 before=$FAILURES
 # given the names
-cases="$(printf '%s\n' "${names[@]}" | jq -R 'split("|") | {name: .[0]}' | jq -cs .)"
+cases="$(printf '%s\n' "${names[@]}" | jq -R 'split("\t") | {name: .[0]}' | jq -cs .)"
 # when
 if ! got="$(each '[{{ includeTemplate "lib-unsafe-file-name.tmpl" .name | trim }}]' "$cases" 2>"$TMP/render-err")"; then
     fail "lib-unsafe-file-name.tmpl does not render: $(cat "$TMP/render-err")"
@@ -188,7 +200,7 @@ else
     # then
     mapfile -t got_lines <<<"$got"
     for i in "${!names[@]}"; do
-        IFS='|' read -r name char <<<"${names[$i]}"
+        IFS=$'\t' read -r name char <<<"${names[$i]}"
         reason="${got_lines[$i]:-}"
         if [[ -z "$char" ]]; then
             [[ "$reason" == '[]' ]] || fail "the name '$name' is refused: $reason"
@@ -199,7 +211,7 @@ else
     done
 fi
 if [[ "$FAILURES" -eq "$before" ]]; then
-    pass "a key file name holding a ':', a '/' or a '\\' is refused, with the reason, and no other name is"
+    pass "a key file name holding a ':', a '/', a '\\', a character no Windows file name may hold or a '\${' is refused, with the reason, and no other name is, a '%' and a '\$' among them"
 fi
 
 # --- The warning about the old shape ------------------------------------------------------------
@@ -412,7 +424,7 @@ for device in testdevice standard-titles old-titles; do
     # given the device's note
     # when
     ssh_files="$(render "$device" android .chezmoiscripts/run_after_android-001-create-ssh-keys.sh.tmpl |
-        sed -n 's|^ *sshKeyPath="\$sshFolder/\(.*\)"$|\1|p' | sort | paste -sd'|' -)"
+        sed -n "s|^sshFile='\(.*\)'\$|\1|p" | sort | paste -sd'|' -)"
     gpg_files="$(render "$device" linux .chezmoiscripts/run_after_linux-002-import-gpg-keys.sh.tmpl |
         sed -n 's|^gpgName="\(.*\)"$|\1|p' | sort | paste -sd'|' -)"
     # then

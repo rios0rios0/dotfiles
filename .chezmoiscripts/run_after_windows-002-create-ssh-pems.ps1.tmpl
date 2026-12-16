@@ -1,54 +1,42 @@
-# define the path to the .ssh folder
-$sshFolderPath = "$HOME\.ssh"
-
-# ensure the .ssh folder exists
-if (-Not (Test-Path -Path $sshFolderPath)) {
-    New-Item -ItemType Directory -Path $sshFolderPath
-}
-
-{{- $deviceName := .deviceName -}}
+{{- /* Windows' PEM writer, the twin of run_after_android-013-create-ssh-pems.sh.tmpl: see the comments in the script below. */ -}}
+{{- /* A device note that lists no pem: entry it can save renders nothing, and chezmoi runs no script that renders empty. */ -}}
 {{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
-
-{{- warnf "[windows-pem-keys] fetching Device: %s..." $deviceName -}}
 {{- $deviceNotes := "" -}}
-{{- range (onepassword (printf "Device: %s" $deviceName) "personal" $op.account).fields -}}
-  {{- if and (eq .label "notesPlain") (hasKey . "value") -}}
-    {{- $deviceNotes = .value -}}
-  {{- end -}}
+{{- range (onepassword (printf "Device: %s" .deviceName) "personal" $op.account).fields -}}
+{{-   if and (eq .label "notesPlain") (hasKey . "value") -}}
+{{-     $deviceNotes = .value -}}
+{{-   end -}}
 {{- end -}}
-{{- /* Each name reaches PowerShell as a single-quoted literal, where nothing in a title expands. */ -}}
-{{- /* Such a literal ends at any of PowerShell's five single quotes, ' and U+2018 to U+201B, which */ -}}
-{{- /* a phone's smart punctuation puts into a title, and two in a row are one: each is doubled. */ -}}
+{{- $pems := list -}}
+{{- range splitList "\n" $deviceNotes -}}
+{{-   $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+{{-   if eq $line.type "pem" -}}
+{{- /* The file the SSH config's IdentityFile names, never holding the title's `pem:`, which Windows would read as a stream, the key, and why no platform saves it, the same on every one (lib-key-file.tmpl). */ -}}
+{{-     $key := includeTemplate "lib-key-file.tmpl" (dict "type" "pem" "item" (onepassword $line.title "Private" $op.account)) | fromJson -}}
+{{-     if $key.skip -}}
+{{-       warnf "[windows-pem-keys] WARN: skipped \"%s\": %s" $key.file $key.skip -}}
+{{-     else -}}
+{{-       $pems = append $pems $key -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- /* Each name reaches PowerShell as a single-quoted literal, where nothing in a title expands. Such a literal ends at any of PowerShell's five single quotes, ' and U+2018 to U+201B, which a phone's smart punctuation puts into a title, and two in a row are one: each is doubled. */ -}}
 {{- $singleQuotes := `['\x{2018}-\x{201B}]` -}}
-{{- range splitList "\n" $deviceNotes }}
-{{-      $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
-{{-      if eq $line.type "pem" }}
-{{-        $item := onepassword $line.title "Private" $op.account -}}
-{{-        $pemName := $item.title | trim -}}
-{{- /* The file the SSH config's IdentityFile names: the title without its `pem:`, `.pem` added */ -}}
-{{- /* only when it lacks it. A path never holds the `pem:`, which Windows would read as a stream. */ -}}
-{{-        $pemFile := includeTemplate "lib-pem-file-name.tmpl" $pemName | trim -}}
-{{- /* A name that still holds a `:`, a `/` or a `\` names no file (lib-unsafe-file-name.tmpl): no code for it. */ -}}
-{{-        $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $pemFile | trim -}}
-{{-        if $unsafe -}}
-{{-          warnf "[windows-pem-keys] WARN: skipped \"%s\": %s" $pemFile $unsafe -}}
-{{-        else -}}
-{{-        warnf "[windows-pem-keys] creating PEM key file \"%s\"" $pemFile }}
+{{- if $pems -}}
+$ErrorActionPreference = 'Stop'
 
-# read the PEM private key from 1Password
-{{- $f := dict -}}
-{{- range $item.fields -}}
-  {{- if hasKey . "value" -}}
-    {{- $_ := set $f .label .value -}}
-  {{- end -}}
+# Writes each PEM key the device note lists (its `pem:` entries) to ~\.ssh, under the name the SSH
+# config's IdentityFile gives it: the item's title without its `pem:`, with `.pem` added only when
+# the name does not already end in it, in any case (.chezmoitemplates/lib-key-file.tmpl). A key is
+# its item's notes without the backticks of the code block it sits in, nor the blank lines inside
+# them, which OpenSSH would refuse, and one newline after it. It is written only when its file does
+# not hold it already, through the writer .chezmoitemplates/lib-key-writer.ps1, which prints no key.
+# A key whose item leaves the note stays, as on Android: delete it by hand.
+
+{{ template "lib-key-writer.ps1" }}
+# Each name is a single-quoted literal and each key's file is base64, which PowerShell decodes at
+# run time: nothing in a title or a key reaches PowerShell as code.
+{{- range $pems }}
+Save-KeyFile -Prefix 'windows-pem-keys' -Name '{{ regexReplaceAll $singleQuotes .file "${0}${0}" }}' -Content '{{ printf "%s\n" .key | b64enc }}'
 {{- end }}
-$pemPrivateKey = "{{ trimAll "`" (index $f "notesPlain") }}"
-
-# create the private key file, under the name the SSH config's IdentityFile gives it
-$privateKeyFilePath = Join-Path -Path $sshFolderPath -ChildPath '{{ regexReplaceAll $singleQuotes $pemFile "${0}${0}" }}'
-Write-Host "[windows-pem-keys] creating `"$privateKeyFilePath`""
-Set-Content -LiteralPath $privateKeyFilePath -Value $pemPrivateKey -Force
-
-{{-        end -}}
-{{-      end -}}
-{{- end }}
+{{ end -}}

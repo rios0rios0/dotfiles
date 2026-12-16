@@ -1,0 +1,26 @@
+{
+  "title": "pem:acme@50%off",
+  "category": "SECURE_NOTE",
+  "fields": [
+    {
+      "id": "pem_host_alias",
+      "label": "pem host alias",
+      "value": "percent-server"
+    },
+    {
+      "id": "pem_host",
+      "label": "pem host",
+      "value": "192.0.2.16"
+    },
+    {
+      "id": "pem_user",
+      "label": "pem user",
+      "value": "deploy"
+    },
+    {
+      "id": "notesPlain",
+      "label": "notesPlain",
+      "value": "```\nfixture-pem-placeholder\n'@\n\"@ $HOME $(id) `id`\n```"
+    }
+  ]
+}

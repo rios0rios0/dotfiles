@@ -1,0 +1,21 @@
+{
+  "id": "mock-ssh-item-percent-id",
+  "title": "ssh:laptop@50%off",
+  "fields": [
+    {
+      "id": "public_key",
+      "label": "public key",
+      "value": "ssh-ed25519 fixture-public-key-placeholder \"@ '@ $HOME $(id) `id`"
+    },
+    {
+      "id": "private_key",
+      "label": "private key",
+      "value": "stub-private-key-for-ci-testing"
+    },
+    {
+      "id": "ssh_alias",
+      "label": "ssh alias",
+      "value": "test"
+    }
+  ]
+}
