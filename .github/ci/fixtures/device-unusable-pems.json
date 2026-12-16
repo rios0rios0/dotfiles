@@ -1,0 +1,12 @@
+{
+  "id": "mock-device-unusable-pems-id",
+  "title": "Device: unusable-pems",
+  "fields": [
+    {
+      "id": "notesPlain",
+      "type": "STRING",
+      "label": "notesPlain",
+      "value": "pem:acme@empty.pem\npem:acme@sub/dir.pem\npem:acme@end-line.pem"
+    }
+  ]
+}

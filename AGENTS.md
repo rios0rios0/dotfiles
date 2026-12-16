@@ -137,7 +137,7 @@ that way:
 | `powershell-path-windows` | PowerShell 7's folder on the user's PATH: nothing written while a PATH folder holds `pwsh.exe` (the Store build's alias too), the installer's folder (stable before preview, newest first) or Program Files', the user's entries, variables and kind kept, a `REG_SZ` PATH left unexpanded, each failure only warning (needs pwsh) |
 | `openssh` | post-quantum SSH: the `KexAlgorithms` removal list on the GitHub, GitLab and Bitbucket hosts and on no Azure DevOps or PEM host, what the system `ssh -G` keeps of it, the client git runs on each platform (a user folder with a space and an apostrophe through real git), the installer's state line, and WSL's links against stubbed `cmd.exe` and `wslpath`, which chezmoi neither manages nor removes |
 | `install-openssh-windows` | the Win32-OpenSSH install: the pinned ZIP and the signatures checked first, an install with the pinned `ssh.exe` left alone, the whole-folder swap, an install in use left whole, the rollback, each failure leaving nothing behind and stopping the apply, nothing of the ZIP's run and no service touched (needs pwsh) |
-| `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces, and two PEM hosts with standard titles, one ending in `.PEM`: the PEM header and each PEM host's `Host` on lines of their own, no key with the extension twice, and what the system `ssh -G` reads of the file: each PEM host's hostname, user and key, and a key path with a space whole; the Windows PEM writer in a sandbox home (under pwsh, which a workstation without it skips and CI fails): the files the config names and no other, and the copy saved under a bare title deleted when it holds the same key, kept, with a warning, when it differs |
+| `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces, two PEM hosts with standard titles, one ending in `.PEM`, and one whose title holds a single quote and a command substitution: the PEM header and each PEM host's `Host` on lines of their own, no key with the extension twice, and what the system `ssh -G` reads of the file: each PEM host's hostname, user and key, and a key path with a space whole; the Windows PEM writer in a sandbox home (under pwsh, which a workstation without it skips and CI fails): the files the config names and no other, and the copy saved under a bare title deleted when it holds the same key, kept, with a warning, when it differs; the Android PEM writer under bash in a sandbox home: the files `ssh -G` resolves and no other, 600 in a 700 `~/.ssh`, each the key and one newline, a second run that writes and prints nothing, a changed key written again, a key or `~/.ssh` opened to others closed without a rewrite, a folder where a key goes refused with nothing left behind, no key in any output, and no script at all for a note with no PEM key it can save |
 | `home-agents` | the home guide (~/AGENTS.md): each platform's guide, its own writer, the writers in a sandbox home (Windows' under pwsh, skipped without it), no ~/CLAUDE.md |
 | `git-identities` | each workspace's git identity and the key its remotes on a provider's own SSH host connect through: the identities and workspaces read from the device note, the unusable ones skipped, the includes per platform (none on Windows, no rewrites on bare-metal Linux), the rewrites in step with the SSH config's hosts, the writers in a sandbox home, and real commits and remotes inside, between and outside nested workspaces, a clone included |
 
@@ -268,14 +268,18 @@ instead, since each device holds SSH keys of its own and a GPG key signs as one 
 
 A name never reaches the repository (see "No Ciphertext in the Repository", 5), so every example
 here is generic, but it does reach the machine: an SSH key's name becomes the file
-`~/.ssh/<name>.pub`, and a PEM key's the file the Windows writer saves it to, `~/.ssh/<name>`,
-with `.pem` added only when the name does not already end in it, in any case -- a name of the
-standard shape is the file name as it is. `.chezmoitemplates/lib-pem-file-name.tmpl` holds that
-rule, and the SSH config's `IdentityFile` and the writer both read it, so the two cannot disagree,
-as they did when the config added `.pem` to every name and the writer to none. Where the writer
-adds it, it deletes the copy an earlier revision saved under the bare name when that holds the
-same key, and keeps one that differs, with a warning. Every name shows in the apply's messages
-too. The templates still take any
+`~/.ssh/<name>.pub`, and a PEM key's the file the Windows and Android writers save it to,
+`~/.ssh/<name>`, with `.pem` added only when the name does not already end in it, in any case -- a
+name of the standard shape is the file name as it is. `.chezmoitemplates/lib-pem-file-name.tmpl`
+holds that rule, and the SSH config's `IdentityFile` and both writers read it, so they cannot
+disagree, as the config and the Windows writer did when the config added `.pem` to every name and
+the writer to none. Where the Windows writer adds it, it deletes the copy an earlier revision saved
+under the bare name when that holds the same key, and keeps one that differs, with a warning. The
+Android writer, `run_after_android-013-create-ssh-pems.sh.tmpl`, never saved such a copy: it writes
+a key only when its file holds another, through a temporary file renamed into place, 600 in a 700
+`~/.ssh`, and renders no script for a note that lists no PEM key it can save. On either platform a
+key whose item leaves the note stays until it is deleted by hand. Every name shows in the apply's
+messages too. The templates still take any
 name, spaces included -- `make test ONLY=ssh-config` keeps SSH keys and PEM hosts named that way --
 and a Docker item without a `registry name` takes its registry from its name: the host in a
 `<context>@<host>.docker` name, or the whole name otherwise. Docker Hub is the exception: the
@@ -427,7 +431,7 @@ All scripts and templates use a standardized `[prefix]` logging format to stderr
 | PowerShell (`.ps1`) | `Write-Host "[prefix] message"` |
 | Modify-templates (JSON `modify_*`) | `warnf "[prefix] message"`, only when the file actually changes |
 
-Existing prefixes: `gitconfig`, `ssh-config`, `allowed-signers`, `authorized-keys`, `docker-config`, `wakatime`, `npmrc`, `aws`, `azure`, `android-ssh-keys`, `linux-gpg-keys`, `windows-ssh-keys`, `windows-pem-keys`, `wrapper`, `op-wrapper`, `gh-wrapper`, `acli-wrapper`, `golangci-lint-wrapper`, `claude-wrapper`, `export-key`, `clone-tools`, `configure-deps`, `ssh-known-hosts`, `copy-appdata`, `termux-config`, `fonts`, `kube-config`, `mcp-servers`, `claude-trust`, `claude-settings`, `claude-code-patch`, `ggshield-auth`, `ggshield-hook`, `jetbrains-themes`, `acli`, `send`, `credentials`, `workspaces`, `dev-toolkit`, `aws-cli`, `azure-cli`, `golangci-lint`, `sync-repo`, `install-deps`, `remove-deps`, `tmp-modcache`, `sentry-setup`, `claude-exec-shim`, `musl-loader`, `clipshot`, `ssh-agent-bridge`, `rustdesk`, `chezmoi-config`, `ollama`, `tailscale`, `chrome`, `claude-lsp`, `wsl-systemd`, `omniroute-backup`, `omniroute-restore`, `omniroute-stack`, `top-size`, `ocode`, `rebuild-ocode`, `wslconfig`, `aifiles`, `atuin`, `docker-settings`, `secrets-backup`, `secrets-restore`, `secrets-sync`, `home-agents`, `wsl-move`, `git-identities`, `armoury-crate`, `powerpanel`, `pwsh-path`, `openssh`, `openssh-link`
+Existing prefixes: `gitconfig`, `ssh-config`, `allowed-signers`, `authorized-keys`, `docker-config`, `wakatime`, `npmrc`, `aws`, `azure`, `android-ssh-keys`, `android-pem-keys`, `linux-gpg-keys`, `windows-ssh-keys`, `windows-pem-keys`, `wrapper`, `op-wrapper`, `gh-wrapper`, `acli-wrapper`, `golangci-lint-wrapper`, `claude-wrapper`, `export-key`, `clone-tools`, `configure-deps`, `ssh-known-hosts`, `copy-appdata`, `termux-config`, `fonts`, `kube-config`, `mcp-servers`, `claude-trust`, `claude-settings`, `claude-code-patch`, `ggshield-auth`, `ggshield-hook`, `jetbrains-themes`, `acli`, `send`, `credentials`, `workspaces`, `dev-toolkit`, `aws-cli`, `azure-cli`, `golangci-lint`, `sync-repo`, `install-deps`, `remove-deps`, `tmp-modcache`, `sentry-setup`, `claude-exec-shim`, `musl-loader`, `clipshot`, `ssh-agent-bridge`, `rustdesk`, `chezmoi-config`, `ollama`, `tailscale`, `chrome`, `claude-lsp`, `wsl-systemd`, `omniroute-backup`, `omniroute-restore`, `omniroute-stack`, `top-size`, `ocode`, `rebuild-ocode`, `wslconfig`, `aifiles`, `atuin`, `docker-settings`, `secrets-backup`, `secrets-restore`, `secrets-sync`, `home-agents`, `wsl-move`, `git-identities`, `armoury-crate`, `powerpanel`, `pwsh-path`, `openssh`, `openssh-link`
 
 ## Dependency Lifecycle (Removal Is Explicit)
 

@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the Android PEM hosts, whose `IdentityFile` named key files nothing wrote on the phone: `run_after_android-013-create-ssh-pems.sh.tmpl` writes each `pem:` key the device note lists to the file the SSH config names, through `.chezmoitemplates/lib-pem-file-name.tmpl` as the Windows writer does, holding the key and one newline, 600 in a 700 `~/.ssh`, through a temporary file renamed into place and only when the file holds another key'
+time: '2026-12-16T16:54:25.246890889Z'
