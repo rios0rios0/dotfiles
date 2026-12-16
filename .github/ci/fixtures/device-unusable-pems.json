@@ -6,7 +6,7 @@
       "id": "notesPlain",
       "type": "STRING",
       "label": "notesPlain",
-      "value": "pem:acme@empty.pem\npem:acme@sub/dir.pem\npem:acme@end-line.pem"
+      "value": "pem:acme@empty\npem:acme@sub/dir\npem:acme@end-line"
     }
   ]
 }

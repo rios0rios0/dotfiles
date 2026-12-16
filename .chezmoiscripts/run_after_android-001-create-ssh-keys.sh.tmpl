@@ -19,27 +19,29 @@ chmod 700 "$sshFolder"
   {{- end -}}
 {{- end -}}
 {{- range splitList "\n" $deviceNotes }}
-  {{- $entry := . | trim -}}
-  {{- if ne $entry "" }}
+  {{- $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
 
-    {{- $type := index (split ":" $entry) "_0" -}}
-    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
+  {{- if eq $line.type "ssh" -}}
+    {{- $item := onepassword $line.title "Private" $op.account -}}
+    {{- /* The file the SSH config names as IdentityFile: the title without its `ssh:` (lib-item-file-name.tmpl). */ -}}
+    {{- $sshFile := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
+    {{- /* A name that still holds a `:`, a `/` or a `\` names no file (lib-unsafe-file-name.tmpl): no code for it. */ -}}
+    {{- $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $sshFile | trim -}}
+    {{- if $unsafe -}}
+    {{-   warnf "[android-ssh-keys] WARN: skipped \"%s\": %s" $item.title $unsafe -}}
+    {{- else -}}
+    {{- warnf "[android-ssh-keys] creating keys for \"%s\"" $item.title -}}
 
-    {{- if eq $type "ssh" -}}
-      {{- $item := onepassword $name "Private" $op.account -}}
-      {{- $sshName := $item.title | trim -}}
-      {{- warnf "[android-ssh-keys] creating keys for \"%s\"" $sshName -}}
-
-      {{- $f := dict -}}
-      {{- range $item.fields -}}
-        {{- if hasKey . "value" -}}
-          {{- $_ := set $f .label .value -}}
-        {{- end -}}
+    {{- $f := dict -}}
+    {{- range $item.fields -}}
+      {{- if hasKey . "value" -}}
+        {{- $_ := set $f .label .value -}}
       {{- end -}}
-      {{- $sshPrivateKey := index $f "private key" | trim }}
-      {{- $sshPublicKey := index $f "public key" | trim }}
+    {{- end -}}
+    {{- $sshPrivateKey := index $f "private key" | trim }}
+    {{- $sshPublicKey := index $f "public key" | trim }}
 
-      sshKeyPath="$sshFolder/{{ $sshName }}"
+      sshKeyPath="$sshFolder/{{ $sshFile }}"
 
       echo "[android-ssh-keys] creating private key: $sshKeyPath" >&2
       cat << 'EOF' > "$sshKeyPath"

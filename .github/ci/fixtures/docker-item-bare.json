@@ -1,6 +1,6 @@
 {
   "id": "mock-docker-bare-id",
-  "title": "registry.bare.test",
+  "title": "docker:registry.bare.test",
   "fields": [
     {"id": "username", "type": "STRING", "label": "username", "value": "fixture-user-placeholder"},
     {"id": "credential", "type": "CONCEALED", "label": "credential", "value": "fixture-token-placeholder"}

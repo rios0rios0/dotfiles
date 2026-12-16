@@ -86,7 +86,7 @@ that way:
 
 | Test (`make test ONLY=<name>`) | What it covers |
 |---|---|
-| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files; `~/.aws/config`'s merge with the profiles a home already holds, and no file created where a device lists none and had none; a Docker registry named by its item's name; the file the Windows PEM writer saves each key to, and the old copy it looks for only beside a title it added `.pem` to |
+| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files; `~/.aws/config`'s merge with the profiles a home already holds, and no file created where a device lists none and had none; a Docker registry named by its item's title, of either shape; the file the Windows PEM writer saves each key to, and no other path it builds |
 | `chezmoiignore` | platform file inclusion logic, and what `.chezmoiremove` deletes: the retired chezmoi key, never the files chezmoi stopped managing |
 | `script-order` | script dependency ordering |
 | `kube-config-order` | the `KUBECONFIG` merge order: `~/.kube/config` first, then `~/.kube/config-files` sorted by name, in bash and zsh |
@@ -137,9 +137,10 @@ that way:
 | `powershell-path-windows` | PowerShell 7's folder on the user's PATH: nothing written while a PATH folder holds `pwsh.exe` (the Store build's alias too), the installer's folder (stable before preview, newest first) or Program Files', the user's entries, variables and kind kept, a `REG_SZ` PATH left unexpanded, each failure only warning (needs pwsh) |
 | `openssh` | post-quantum SSH: the `KexAlgorithms` removal list on the GitHub, GitLab and Bitbucket hosts and on no Azure DevOps or PEM host, what the system `ssh -G` keeps of it, the client git runs on each platform (a user folder with a space and an apostrophe through real git), the installer's state line, and WSL's links against stubbed `cmd.exe` and `wslpath`, which chezmoi neither manages nor removes |
 | `install-openssh-windows` | the Win32-OpenSSH install: the pinned ZIP and the signatures checked first, an install with the pinned `ssh.exe` left alone, the whole-folder swap, an install in use left whole, the rollback, each failure leaving nothing behind and stopping the apply, nothing of the ZIP's run and no service touched (needs pwsh) |
-| `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces, two PEM hosts with standard titles, one ending in `.PEM`, and one whose title holds a single quote and a command substitution: the PEM header and each PEM host's `Host` on lines of their own, no key with the extension twice, and what the system `ssh -G` reads of the file: each PEM host's hostname, user and key, and a key path with a space whole; the Windows PEM writer in a sandbox home (under pwsh, which a workstation without it skips and CI fails): the files the config names and no other, and the copy saved under a bare title deleted when it holds the same key, kept, with a warning, when it differs; the Android PEM writer under bash in a sandbox home: the files `ssh -G` resolves and no other, 600 in a 700 `~/.ssh`, each the key and one newline, a second run that writes and prints nothing, a changed key written again, a key or `~/.ssh` opened to others closed without a rewrite, a folder where a key goes refused with nothing left behind, no key in any output, and no script at all for a note with no PEM key it can save |
+| `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces, an SSH key and two PEM hosts with standard titles, one still of the old shape ending in `.PEM`, titled the new way and the old way, and a PEM host whose title holds a single quote and a command substitution: the PEM header and each PEM host's `Host` on lines of their own, no key with the extension twice or a `:` in its path, both shapes naming the key files main named, and what the system `ssh -G` reads of the file: each PEM host's hostname, user and key, and a key path with a space whole; the Windows writers' paths, each a literal without a `:`, and the writers in a sandbox home (under pwsh, which a workstation without it skips and CI fails): the public keys and PEM keys the config names and no other file; the Android PEM writer under bash in a sandbox home: the files `ssh -G` resolves and no other, 600 in a 700 `~/.ssh`, each the key and one newline, a second run that writes and prints nothing, a changed key written again, a key or `~/.ssh` opened to others closed without a rewrite, a folder where a key goes refused with nothing left behind, no key in any output, and no script at all for a note with no PEM key it can save; and every SSH and PEM key writer skipping, with a warning, a key whose file name would hold a `:` or a `/` |
+| `item-names` | how a device note names its items ("Item names"): the parser's reading of each line, the old shape's in any case; the file each title gives, never with its type; the names no key file may have, holding a `:`, a `/` or a `\`; the warning about the old shape, once a line, from its script alone (a real apply in a sandbox), the new title it names keeping the item's files; and every template that reads the note rendering the same bytes for the same items titled either way |
 | `home-agents` | the home guide (~/AGENTS.md): each platform's guide, its own writer, the writers in a sandbox home (Windows' under pwsh, skipped without it), no ~/CLAUDE.md |
-| `git-identities` | each workspace's git identity and the key its remotes on a provider's own SSH host connect through: the identities and workspaces read from the device note, the unusable ones skipped, the includes per platform (none on Windows, no rewrites on bare-metal Linux), the rewrites in step with the SSH config's hosts, the writers in a sandbox home, and real commits and remotes inside, between and outside nested workspaces, a clone included |
+| `git-identities` | each workspace's git identity and the key its remotes on a provider's own SSH host connect through: the identities and workspaces read from the device note, its lines of either shape, the unusable ones skipped, the includes per platform (none on Windows, no rewrites on bare-metal Linux), the rewrites in step with the SSH config's hosts, the writers in a sandbox home, and real commits and remotes inside, between and outside nested workspaces, a clone included |
 
 The seven tests that make age keys (`aifiles-sync`, `export-keys`, `omniroute-backup`,
 `omniroute-restore`, `secrets-backup`, `secrets-restore` and `secrets-sync`) run every case with
@@ -200,7 +201,7 @@ Platform-specific scripts in `.chezmoiscripts/` are prefixed: `linux-*`, `window
 - **`dot_zshrc.tmpl`** — Shell config: ZINIT plugins, version managers (GVM/NVM/Pyenv/SDKMAN/Cargo), Docker aliases, Kubernetes tools
 - **`dot_zshenv.tmpl`** — PATH setup for version managers (critical for IDE integration)
 - **`.chezmoiignore`** — Platform-conditional file exclusion rules
-- **`.chezmoitemplates/`** — Shared template fragments (shared install functions, font installer, dependency removal, the Sentry CLI version floor, MCP server merge logic, username, the home `AGENTS.md`, the items a device note lists, a PEM key's file name)
+- **`.chezmoitemplates/`** — Shared template fragments (shared install functions, font installer, dependency removal, the Sentry CLI version floor, MCP server merge logic, username, the home `AGENTS.md`, a device note's line, the items a device note lists, a key's file name, a PEM key's file name, the names no key file may have)
 - **`AGENTS.md`** — This file, for agents working on the repository; never deployed. `~/AGENTS.md` on each machine is another file, the home guide, which OpenCode and Claude Code both read (see "The Home AGENTS.md")
 
 ## Template Variables
@@ -231,10 +232,11 @@ sets no `OP_ACCOUNT` or runs the old `op-retry.cmd` shim (see "1Password CLI Ret
 
 Each device has a single **"Device: \<deviceName\>"** Secure Note in the `personal` vault. The note combines two storage mechanisms:
 
-- **`notesPlain`**: lists references to external items (SSH keys, GPG keys, PEM certs, Docker and npm registries, AWS profiles, Azure service principals) in `type:Item Name` format, one per line, each named as "Item names" below says
+- **`notesPlain`**: lists external items (SSH keys, GPG keys, PEM certs, Docker and npm registries, AWS profiles, Azure service principals), one per line, each line the item's title, `<type>:<name>`, as "Item names" below says
 - **Custom fields**: store credential and workspace values directly on the device note, with `type:name` labels (e.g., `cred:GH_TOKEN`, `ws:mine`)
 
-Templates fetch this note (cached by chezmoi across all template files) and filter by type prefix.
+Templates fetch this note (cached by chezmoi across all template files), read each line through
+`.chezmoitemplates/lib-note-line.tmpl`, and filter by its type.
 
 **Type prefixes:**
 
@@ -243,48 +245,86 @@ Templates fetch this note (cached by chezmoi across all template files) and filt
 | `ssh`  | `notesPlain` entry referencing SSH Key item in `Private` vault | Chezmoi templates |
 | `gpg`  | `notesPlain` entry referencing Secure Note in `Private` vault | Chezmoi templates |
 | `pem`    | `notesPlain` entry referencing Secure Note in `Private` vault | Chezmoi templates |
-| `docker` | `notesPlain` entry referencing a Docker registry item in `Private` vault: `username` and `credential`, or `identitytoken` alone, and optionally `registry name`, which defaults to the registry the item's name gives | `dot_docker/config.json.tmpl` |
+| `docker` | `notesPlain` entry referencing a Docker registry item in `Private` vault: `username` and `credential`, or `identitytoken` alone, and optionally `registry name`, which defaults to the registry the item's title gives | `dot_docker/config.json.tmpl` |
 | `npm`    | `notesPlain` entry referencing an npm registry item in `Private` vault: `registry`, `credential`, and optionally `scope`, `username` and `email` | `private_dot_npmrc.tmpl` (Linux) |
 | `aws`    | `notesPlain` entry referencing an AWS profile item in `Private` vault: `profile`, `access key id`, `secret access key`, and optionally `region` and `output` | `dot_aws/private_credentials.tmpl` and `dot_aws/modify_config` (Windows) |
 | `azure-sp` | `notesPlain` entry referencing an Azure service principal item in `Private` vault: `tenant`, `client id` and `client secret` | `dot_azure/private_service_principal_entries.json.tmpl` (Windows) |
 | `cred`   | Field on device note (`cred:NAME` label, concealed value) | Runtime `op-loader` |
 | `ws`     | Field on device note (`ws:NAME` label, text value) | Runtime `op-loader`; chezmoi templates, for each workspace's git identity (see "Git Identities per Workspace") |
 
-**Item names.** Each item a note lists is named `<context>@<target>.<prefix>`: no spaces, and the
-prefix it is listed under as its suffix, so a note reads as a list of names that each say what the
-item reaches. `<context>` is `mine` for a personal account, or the short name of the organisation
-the item belongs to, the one its `ws:<context>` field uses. SSH and GPG keys name their holder
-instead, since each device holds SSH keys of its own and a GPG key signs as one address:
+**Item names.** Each item a note lists is titled `<type>:<context>@<target>`, and the note's line
+is that title as it is, so a note is the list of its items' titles. The type in front is the one the
+item is listed under, which keeps titles of different types apart, as the same type at the end of
+the name used to: `ssh:laptop@mine` and `gpg:laptop@mine` are two items. `<context>` is `mine` for
+a personal account, or the short name of the organisation the item belongs to, the one its
+`ws:<context>` field uses. SSH and GPG keys name their holder instead, since each device holds SSH
+keys of its own and a GPG key signs as one address:
 
-| Prefix | Name | Example |
-|--------|------|---------|
-| `ssh` | `<device>@<context>.ssh`, with a service's name in place of the device for a key no device holds | `laptop@mine.ssh` |
-| `gpg` | `<the address it signs as>.gpg` | `me@example.com.gpg` |
-| `pem` | `<context>@<key name>.pem` | `acme@deploy.pem` |
-| `docker` | `<context>@<registry host>.docker` | `mine@ghcr.io.docker` |
-| `npm` | `<context>@<feed>.npm` | `acme@frontend.npm` |
-| `aws` | `<context>@<profile>.aws` | `acme@prod.aws` |
-| `azure-sp` | `<context>@<tenant>.azure-sp` | `acme@acmecorp.azure-sp` |
+| Type | Title | Example |
+|------|-------|---------|
+| `ssh` | `ssh:<device>@<context>`, with a service's name in place of the device for a key no device holds | `ssh:laptop@mine` |
+| `gpg` | `gpg:<the address it signs as>` | `gpg:me@example.com` |
+| `pem` | `pem:<context>@<key name>` | `pem:acme@deploy` |
+| `docker` | `docker:<context>@<registry host>` | `docker:mine@ghcr.io` |
+| `npm` | `npm:<context>@<feed>` | `npm:acme@frontend` |
+| `aws` | `aws:<context>@<profile>` | `aws:acme@prod` |
+| `azure-sp` | `azure-sp:<context>@<tenant>` | `azure-sp:acme@acmecorp` |
 
-A name never reaches the repository (see "No Ciphertext in the Repository", 5), so every example
-here is generic, but it does reach the machine: an SSH key's name becomes the file
-`~/.ssh/<name>.pub`, and a PEM key's the file the Windows and Android writers save it to,
-`~/.ssh/<name>`, with `.pem` added only when the name does not already end in it, in any case -- a
-name of the standard shape is the file name as it is. `.chezmoitemplates/lib-pem-file-name.tmpl`
-holds that rule, and the SSH config's `IdentityFile` and both writers read it, so they cannot
-disagree, as the config and the Windows writer did when the config added `.pem` to every name and
-the writer to none. Where the Windows writer adds it, it deletes the copy an earlier revision saved
-under the bare name when that holds the same key, and keeps one that differs, with a warning. The
-Android writer, `run_after_android-013-create-ssh-pems.sh.tmpl`, never saved such a copy: it writes
-a key only when its file holds another, through a temporary file renamed into place, 600 in a 700
+A title never reaches the repository (see "No Ciphertext in the Repository", 5), so every example
+here is generic, but it does reach the machine, and every title shows in the apply's messages.
+
+**No file name holds the type.** A title becomes file names: an SSH key's the public key
+`~/.ssh/<name>.ssh.pub`, and on Android its private key, `~/.ssh/<name>.ssh`; a PEM key's the file
+the Windows and Android writers save, `~/.ssh/<name>.pem`; a GPG key's the file its import passes it
+through. Windows reads `<file>:<stream>` as an alternate data stream of `<file>` (NTFS), so a path
+holding the title `ssh:laptop@mine` would write the key into a hidden stream of a file named `ssh`,
+and the file the SSH config names would not exist. `.chezmoitemplates/lib-item-file-name.tmpl`
+therefore turns a title `<type>:<name>` into the file `<name>.<type>` -- the name the file had when
+the item was titled `<name>.<type>`, so renaming an item moves no file -- and the SSH config, the
+Windows and Android key writers and the GPG import name their files through it.
+`lib-pem-file-name.tmpl` builds on it for PEM keys, adding `.pem` only when the name does not
+already end in it, in any case, and the SSH config's `IdentityFile` and both writers read it, so
+they cannot disagree, as the config and the Windows writer did when the config added `.pem` to every
+title and the writer to none. A name can still hold a `:` once the type is gone, one inside it
+(`ssh:laptop@host:22` gives `laptop@host:22.ssh`), or a `/` or a `\`, which would put the key in a
+folder of `~/.ssh`: every SSH and PEM key writer skips such a key with a warning, on every platform,
+through `.chezmoitemplates/lib-unsafe-file-name.tmpl`, while the SSH config still names its file, so
+rename the item. The Android writer, `run_after_android-013-create-ssh-pems.sh.tmpl`, writes a key
+only when its file holds another, through a temporary file renamed into place, 600 in a 700
 `~/.ssh`, and renders no script for a note that lists no PEM key it can save. On either platform a
-key whose item leaves the note stays until it is deleted by hand. Every name shows in the apply's
-messages too. The templates still take any
-name, spaces included -- `make test ONLY=ssh-config` keeps SSH keys and PEM hosts named that way --
-and a Docker item without a `registry name` takes its registry from its name: the host in a
-`<context>@<host>.docker` name, or the whole name otherwise. Docker Hub is the exception: the
-Docker CLI keeps its login under `https://index.docker.io/v1/`, never under `docker.io`, so a Hub
-item sets `registry name` to that.
+key whose item leaves the note stays until it is deleted by hand.
+
+**The old shape still works, with a warning.** `.chezmoitemplates/lib-note-line.tmpl` reads every
+line for every template: the type is the text before the first `:`, and the title the whole line,
+unless the line is of the old shape, `<type>:<name>.<type>`, its name ending in its own type again,
+in any case (`ssh:laptop@mine.ssh`, `pem:acme@bastion.PEM`). That line names the item `<name>.<type>`
+(`laptop@mine.ssh`), as every item was titled before the type moved to the front, so a note keeps
+working until its items and lines are renamed. **Any other line is read as the new shape**, a name
+with spaces among them: `ssh:Laptop key` names the item `ssh:Laptop key`, whose file gains the
+type, `Laptop key.ssh.pub`, since a name that does not end in its type has no old shape to keep;
+`make test ONLY=ssh-config` keeps SSH keys and PEM hosts named that way. A Docker item without a
+`registry name` takes its registry from its title: what follows the `@` of
+`docker:<context>@<host>`, or the rest of a `docker:` title without one, and of a title of the old
+shape, the host in `<context>@<host>.docker`, or the whole title otherwise. Docker Hub is the
+exception: the Docker CLI keeps its login under `https://index.docker.io/v1/`, never under
+`docker.io`, so a Hub item sets `registry name` to that.
+
+`.chezmoiscripts/run_after_zz-warn-old-item-names.tmpl` warns about each line of the old shape once
+an apply, with the title to rename the item and the line to:
+`[item-names] WARN: "Device: laptop" lists "ssh:laptop@mine.ssh", an item name of the old shape:
+rename the 1Password item "laptop@mine.ssh" to "ssh:laptop@mine", and the line to "ssh:laptop@mine"`.
+It is the only place that warns: the parser says nothing, so a line that ten templates read is warned
+about once. The script renders to nothing, so chezmoi never runs it, and its name sorts after every
+platform's scripts, so its warnings close the apply's output.
+
+**Moving a note over** takes one line at a time, so a note can hold both shapes meanwhile. For each
+line the warning names, rename the item in 1Password and the line on every note that lists it to
+the same title, together: an item renamed while a line still names its old title, or a line renamed
+before its item, fails every apply that reads it, since the line then names no item. Then run
+`chezmoi update` on each device whose note lists it. No file moves, but one: a PEM key whose title
+ended in `.PEM` in capitals, `acme@bastion.PEM`, is renamed `pem:acme@bastion`, which names the file
+`acme@bastion.pem`; Windows reads that as the same file, while Android's writer saves the key under
+the new name and leaves the old file until it is deleted by hand.
 
 **Device-note pattern with type filtering** (every call takes its account from
 `lib-onepassword.tmpl`, never `"my"`: see "1Password CLI Retry"):
@@ -297,23 +337,25 @@ item sets `registry name` to that.
   {{- end -}}
 {{- end -}}
 {{- range splitList "\n" $deviceNotes -}}
-  {{- $entry := . | trim -}}
-  {{- if ne $entry "" -}}
-    {{- $type := index (split ":" $entry) "_0" -}}
-    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
-    {{- if eq $type "ssh" -}}
-      {{- $item := onepassword $name "Private" $op.account -}}
-      {{- $f := dict -}}
-      {{- range $item.fields -}}
-        {{- if hasKey . "value" -}}
-          {{- $_ := set $f .label .value -}}
-        {{- end -}}
+  {{- $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+  {{- if eq $line.type "ssh" -}}
+    {{- $item := onepassword $line.title "Private" $op.account -}}
+    {{- $f := dict -}}
+    {{- range $item.fields -}}
+      {{- if hasKey . "value" -}}
+        {{- $_ := set $f .label .value -}}
       {{- end -}}
-      {{- $val := index $f "field name" -}}
+    {{- end -}}
+    {{- $val := index $f "field name" -}}
+    {{- $file := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
 ```
 
+Never split a line by hand, and never build a path from a title: the parser and the file-name
+helper are what keep a line of either shape and every file name right.
+
 **`.chezmoitemplates/lib-device-items.tmpl` returns the items of one type** as JSON, each with
-its title and its fields by label, trimmed, in the note's order:
+its title and its fields by label, trimmed, in the note's order, reading each line through
+`lib-note-line.tmpl`:
 `{{- $items := (includeTemplate "lib-device-items.tmpl" (dict "type" "npm" "ctx" .) | fromJson).items -}}`.
 The npm, AWS and Azure templates read their lists through it.
 
@@ -431,7 +473,7 @@ All scripts and templates use a standardized `[prefix]` logging format to stderr
 | PowerShell (`.ps1`) | `Write-Host "[prefix] message"` |
 | Modify-templates (JSON `modify_*`) | `warnf "[prefix] message"`, only when the file actually changes |
 
-Existing prefixes: `gitconfig`, `ssh-config`, `allowed-signers`, `authorized-keys`, `docker-config`, `wakatime`, `npmrc`, `aws`, `azure`, `android-ssh-keys`, `android-pem-keys`, `linux-gpg-keys`, `windows-ssh-keys`, `windows-pem-keys`, `wrapper`, `op-wrapper`, `gh-wrapper`, `acli-wrapper`, `golangci-lint-wrapper`, `claude-wrapper`, `export-key`, `clone-tools`, `configure-deps`, `ssh-known-hosts`, `copy-appdata`, `termux-config`, `fonts`, `kube-config`, `mcp-servers`, `claude-trust`, `claude-settings`, `claude-code-patch`, `ggshield-auth`, `ggshield-hook`, `jetbrains-themes`, `acli`, `send`, `credentials`, `workspaces`, `dev-toolkit`, `aws-cli`, `azure-cli`, `golangci-lint`, `sync-repo`, `install-deps`, `remove-deps`, `tmp-modcache`, `sentry-setup`, `claude-exec-shim`, `musl-loader`, `clipshot`, `ssh-agent-bridge`, `rustdesk`, `chezmoi-config`, `ollama`, `tailscale`, `chrome`, `claude-lsp`, `wsl-systemd`, `omniroute-backup`, `omniroute-restore`, `omniroute-stack`, `top-size`, `ocode`, `rebuild-ocode`, `wslconfig`, `aifiles`, `atuin`, `docker-settings`, `secrets-backup`, `secrets-restore`, `secrets-sync`, `home-agents`, `wsl-move`, `git-identities`, `armoury-crate`, `powerpanel`, `pwsh-path`, `openssh`, `openssh-link`
+Existing prefixes: `gitconfig`, `ssh-config`, `allowed-signers`, `authorized-keys`, `docker-config`, `wakatime`, `npmrc`, `aws`, `azure`, `android-ssh-keys`, `android-pem-keys`, `linux-gpg-keys`, `windows-ssh-keys`, `windows-pem-keys`, `wrapper`, `op-wrapper`, `gh-wrapper`, `acli-wrapper`, `golangci-lint-wrapper`, `claude-wrapper`, `export-key`, `clone-tools`, `configure-deps`, `ssh-known-hosts`, `copy-appdata`, `termux-config`, `fonts`, `kube-config`, `mcp-servers`, `claude-trust`, `claude-settings`, `claude-code-patch`, `ggshield-auth`, `ggshield-hook`, `jetbrains-themes`, `acli`, `send`, `credentials`, `workspaces`, `dev-toolkit`, `aws-cli`, `azure-cli`, `golangci-lint`, `sync-repo`, `install-deps`, `remove-deps`, `tmp-modcache`, `sentry-setup`, `claude-exec-shim`, `musl-loader`, `clipshot`, `ssh-agent-bridge`, `rustdesk`, `chezmoi-config`, `ollama`, `tailscale`, `chrome`, `claude-lsp`, `wsl-systemd`, `omniroute-backup`, `omniroute-restore`, `omniroute-stack`, `top-size`, `ocode`, `rebuild-ocode`, `wslconfig`, `aifiles`, `atuin`, `docker-settings`, `secrets-backup`, `secrets-restore`, `secrets-sync`, `home-agents`, `wsl-move`, `git-identities`, `armoury-crate`, `powerpanel`, `pwsh-path`, `openssh`, `openssh-link`, `item-names`
 
 ## Dependency Lifecycle (Removal Is Explicit)
 
@@ -2556,10 +2598,11 @@ key. Every token therefore lives in 1Password, and the repository holds only the
 **A new secret never goes through `chezmoi add --encrypt`.** Every token lives in 1Password as
 fields, and the repository holds only the files' layouts:
 
-1. **A credential a config file needs is one item per registry, profile or account**, listed as
-   `<type>:<Item Name>` on the note of each device that needs it, and the file's template iterates
-   over them at render time: `docker:`, `npm:`, `aws:` and `azure-sp:` (see "1Password Template
-   Pattern" for each type's fields, and `lib-device-items.tmpl`). The template skips an item that
+1. **A credential a config file needs is one item per registry, profile or account**, listed by
+   its title, `<type>:<context>@<target>`, on the note of each device that needs it, and the
+   file's template iterates over them at render time: `docker:`, `npm:`, `aws:` and `azure-sp:`
+   (see "1Password Template Pattern" for each type's fields and "Item names" for its titles, and
+   `lib-device-items.tmpl`). The template skips an item that
    lacks a field it needs, with a warning; a file that holds a secret has a `private_` source, so
    it lands `0600`, and `.chezmoiignore` keeps it to the platforms that use it.
 2. **A value only a shell needs is a `cred:NAME` field on the device note**, which the credential

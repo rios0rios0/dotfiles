@@ -1,6 +1,6 @@
 {
   "id": "mock-ssh-item-id",
-  "title": "Test SSH Key",
+  "title": "ssh:Test SSH Key",
   "fields": [
     {"id": "username", "label": "ssh username", "value": "testuser"},
     {"id": "email", "label": "ssh email", "value": "test@example.com"},

@@ -12,12 +12,12 @@
 {{- $endOfKey := "CHEZMOI_PEM_KEY_END" -}}
 {{- $pems := list -}}
 {{- range splitList "\n" $deviceNotes -}}
-{{-   $entry := . | trim -}}
-{{-   $type := index (split ":" $entry) "_0" -}}
-{{-   if and (ne $entry "") (eq $type "pem") -}}
-{{-     $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
-{{-     $item := onepassword $name "Private" $op.account -}}
+{{-   $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+{{-   if eq $line.type "pem" -}}
+{{-     $item := onepassword $line.title "Private" $op.account -}}
+{{- /* The file the SSH config's IdentityFile names: the title without its `pem:`, `.pem` added only when it lacks it. */ -}}
 {{-     $file := includeTemplate "lib-pem-file-name.tmpl" ($item.title | trim) | trim -}}
+{{-     $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $file | trim -}}
 {{-     $key := "" -}}
 {{-     range $item.fields -}}
 {{-       if and (eq .label "notesPlain") (hasKey . "value") -}}
@@ -25,10 +25,10 @@
 {{-         $key = .value | trimAll "`" | trim -}}
 {{-       end -}}
 {{-     end -}}
-{{-     if eq $key "" -}}
+{{-     if $unsafe -}}
+{{-       warnf "[android-pem-keys] WARN: skipped \"%s\": %s" $file $unsafe -}}
+{{-     else if eq $key "" -}}
 {{-       warnf "[android-pem-keys] WARN: skipped \"%s\": its item's notes hold no key" $file -}}
-{{-     else if contains "/" $file -}}
-{{-       warnf "[android-pem-keys] WARN: skipped \"%s\": its name holds a /, and every key is a file in ~/.ssh itself" $file -}}
 {{-     else if regexMatch (printf "(?m)^%s$" $endOfKey) $key -}}
 {{-       warnf "[android-pem-keys] WARN: skipped \"%s\": its notes hold the line %s, which would cut the key short" $file $endOfKey -}}
 {{-     else -}}
@@ -41,11 +41,12 @@
 set -euo pipefail
 
 # Writes each PEM key the device note lists (its `pem:` entries) to ~/.ssh, under the name the SSH
-# config's IdentityFile gives it: the item's title, with `.pem` added only when the title does not
-# already end in it, in any case (.chezmoitemplates/lib-pem-file-name.tmpl). A key is written only
-# when the file does not hold it already, to a temporary file in ~/.ssh that is then renamed over
-# the old one, so an interrupted run never leaves half a key; the folder is 700, each key 600, and
-# no key is ever printed. A key whose item leaves the note stays, as on Windows: delete it by hand.
+# config's IdentityFile gives it: the item's title without its `pem:`, with `.pem` added only when
+# the name does not already end in it, in any case (.chezmoitemplates/lib-pem-file-name.tmpl). A
+# key is written only when the file does not hold it already, to a temporary file in ~/.ssh that is
+# then renamed over the old one, so an interrupted run never leaves half a key; the folder is 700,
+# each key 600, and no key is ever printed. A key whose item leaves the note stays, as on Windows:
+# delete it by hand.
 
 sshFolder="$HOME/.ssh"
 umask 077

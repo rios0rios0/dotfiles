@@ -1,6 +1,6 @@
 {
   "id": "mock-npm-default-id",
-  "title": "Default npm Registry",
+  "title": "npm:Default npm Registry",
   "category": "API_CREDENTIAL",
   "fields": [
     {

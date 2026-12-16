@@ -1,6 +1,6 @@
 {
   "id": "mock-npm-scoped-id",
-  "title": "Test npm Registry",
+  "title": "npm:Test npm Registry",
   "category": "API_CREDENTIAL",
   "fields": [
     {

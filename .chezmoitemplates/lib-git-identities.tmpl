@@ -62,9 +62,9 @@
 {{- $identities := list -}}
 {{- $itemByAlias := dict -}}
 {{- range splitList "\n" $deviceNotes -}}
-{{-   $entry := . | trim -}}
-{{-   if hasPrefix "ssh:" $entry -}}
-{{-     $name := trimPrefix "ssh:" $entry | trim -}}
+{{-   $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+{{-   if eq $line.type "ssh" -}}
+{{-     $name := $line.title -}}
 {{-     $f := dict -}}
 {{-     range (onepassword $name "Private" $op.account).fields -}}
 {{-       if and (hasKey . "label") (hasKey . "value") -}}

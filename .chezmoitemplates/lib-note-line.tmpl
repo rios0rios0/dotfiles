@@ -1,0 +1,32 @@
+{{- /*
+  One line of a device note's notesPlain, as JSON: {"type": "ssh", "title": "ssh:laptop@mine",
+  "oldShape": false}. The type is the text before the line's first `:`, and the title is the one the
+  item the line names has in 1Password ("Item names" in AGENTS.md):
+
+  - The line itself, whole: `ssh:laptop@mine` names the item `ssh:laptop@mine`, so a note lists its
+    items by their titles.
+  - For a line of the old shape, `<type>:<name>.<type>`, whose name ends in its own type again, in
+    any case (`ssh:laptop@mine.ssh`, `pem:acme@bastion.PEM`), the name: the item `laptop@mine.ssh`,
+    titled as every item was before the type moved to the front of its title. Such a line keeps
+    working until its item and the line are renamed together, and oldShape marks it, which
+    run_after_zz-warn-old-item-names.tmpl warns about, once an apply.
+
+  Any other line is read as the new shape, a name with spaces such as `ssh:Laptop key` among them,
+  and names the item titled as the line is. A line without a `:` has no type, so no template takes
+  it. Every template that reads the note's lines reads them through here, with the line:
+      {{- $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+*/ -}}
+{{- $entry := . | trim -}}
+{{- $type := "" -}}
+{{- $title := $entry -}}
+{{- $oldShape := false -}}
+{{- if contains ":" $entry -}}
+{{-   $parts := splitn ":" 2 $entry -}}
+{{-   $type = index $parts "_0" -}}
+{{-   $name := index $parts "_1" | trim -}}
+{{-   if and (ne $type "") (hasSuffix (printf ".%s" $type | lower) (lower $name)) -}}
+{{-     $title = $name -}}
+{{-     $oldShape = true -}}
+{{-   end -}}
+{{- end -}}
+{{- dict "type" $type "title" $title "oldShape" $oldShape | toJson -}}

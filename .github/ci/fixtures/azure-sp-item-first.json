@@ -1,6 +1,6 @@
 {
   "id": "mock-azure-sp-first-id",
-  "title": "Test Service Principal",
+  "title": "azure-sp:Test Service Principal",
   "category": "API_CREDENTIAL",
   "fields": [
     {

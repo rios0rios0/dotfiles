@@ -170,15 +170,15 @@ On Android the tool wrappers **must** be `run_once_before` scripts (not chezmoi-
 - `run_after_linux-002-import-gpg-keys.sh.tmpl` — imports GPG keys from 1Password (device note, `gpg:` entries)
 - `run_after_linux-004-install-ggshield-hook.sh` — (re)generates the ggshield global pre-commit hook script; idempotent
 - `run_after_linux-005-install-jetbrains-themes.sh` — fans staged JetBrains themes into detected IDE config directories
-- `run_after_windows-001-create-ssh-public-keys.ps1.tmpl` — creates SSH public key files from 1Password (device note, `ssh:` entries)
-- `run_after_windows-002-create-ssh-pems.ps1.tmpl` — creates SSH PEM files on Windows (device note, `pem:` entries), each at `~\.ssh\<item title>`, with `.pem` added only when the title does not already end in it, the file the SSH config's `IdentityFile` names: both read the rule from `.chezmoitemplates/lib-pem-file-name.tmpl`. Where it adds `.pem`, it deletes the copy an earlier revision saved under the bare title when that holds the same key, and keeps one that differs, with a warning
+- `run_after_windows-001-create-ssh-public-keys.ps1.tmpl` — creates SSH public key files from 1Password (device note, `ssh:` entries), each `~\.ssh\<name>.ssh.pub` for the title `ssh:<name>`, named through `.chezmoitemplates/lib-item-file-name.tmpl`
+- `run_after_windows-002-create-ssh-pems.ps1.tmpl` — creates SSH PEM files on Windows (device note, `pem:` entries), each `~\.ssh\<name>.pem` for the title `pem:<name>`, with `.pem` added only when the name does not already end in it, the file the SSH config's `IdentityFile` names: both read the rule from `.chezmoitemplates/lib-pem-file-name.tmpl`, which builds on `lib-item-file-name.tmpl`. No path holds a title's `pem:`, which Windows would read as an alternate data stream
 - `run_after_windows-003-copy-app-data-files.ps1.tmpl` — copies files from `AppData/` in the repo to `~\AppData\` on Windows (directory names use `+` as wildcard for version-specific paths)
 - `run_after_windows-004-add-powershell-to-path.ps1` — adds PowerShell 7's folder to the user's `PATH` (`HKCU`, no elevation) when no folder on the machine's or the user's `PATH` holds `pwsh.exe`, which Windows Terminal's PowerShell profile starts by name; every apply (see "PowerShell 7 on PATH" in `AGENTS.md`)
-- `run_after_android-001-create-ssh-keys.sh.tmpl` — creates SSH private/public key files from 1Password (device note, `ssh:` entries)
+- `run_after_android-001-create-ssh-keys.sh.tmpl` — creates SSH private/public key files from 1Password (device note, `ssh:` entries), each `~/.ssh/<name>.ssh` for the title `ssh:<name>`, named through `.chezmoitemplates/lib-item-file-name.tmpl`
 - `run_after_android-003-wrap-terra-clis.sh` — wraps terraform/terragrunt binaries with `termux-etc-seccomp` to avoid SIGSYS on Android
 - `run_after_android-005-prune-tmp-modcache.sh` — chmods and sweeps any Go module cache left under `$TMPDIR` (undeletable `0400`/`0500` entries there crash Termux with an `OutOfMemoryError` on exit; `dot_zshenv.tmpl` also pins `GOMODCACHE` to `$HOME/go/pkg/mod` to prevent it, and on Android exports `GOFLAGS=-modcacherw` so the cache's entries, and any copy of them in a scratchpad, stay deletable)
 - `run_after_android-007-build-claude-exec-shim.sh` — compiles `~/.local/bin/claude-exec-shim` with `clang`, the argv[0]-preserving launcher that `dot_zshenv.tmpl` points `$CLAUDE_CODE_EXECPATH` at so Claude Code's `grep`/`find` wrapper functions can run the musl binary without `LD_PRELOAD`. Skipped when the binary is already newer than its source; warns and exits 0 when no compiler is installed yet
-- `run_after_android-013-create-ssh-pems.sh.tmpl` — writes the SSH PEM files on Android (device note, `pem:` entries), each at `~/.ssh/<item title>`, with `.pem` added only when the title does not already end in it, the file the SSH config's `IdentityFile` names: like the Windows writer, it reads the rule from `.chezmoitemplates/lib-pem-file-name.tmpl`. A key is written only when its file holds another, through a temporary file renamed into place, 600 in a 700 `~/.ssh`; a note that lists no PEM key it can save renders no script, which chezmoi never runs
+- `run_after_android-013-create-ssh-pems.sh.tmpl` — writes the SSH PEM files on Android (device note, `pem:` entries), each `~/.ssh/<name>.pem` for the title `pem:<name>`, with `.pem` added only when the name does not already end in it, the file the SSH config's `IdentityFile` names: like the Windows writer, it reads the rule from `.chezmoitemplates/lib-pem-file-name.tmpl` and each line through `.chezmoitemplates/lib-note-line.tmpl`. A key is written only when its file holds another, through a temporary file renamed into place, 600 in a 700 `~/.ssh`; a note that lists no PEM key it can save renders no script, which chezmoi never runs
 - `run_after_android-012-patch-musl-loader.sh` — makes `~/.local/musl-loader/lib/ld-musl-aarch64.so.1` ignore `LD_PRELOAD` (one byte: `LD_PRELOAD` becomes `LD_PRELOA=`), so Claude Code's `grep`/`find` functions can run the musl binary however the shell snapshot names it; patches a copy, renames it in, checks the newest Claude version through it and restores the original if that fails; every apply, silent once patched (see "The fix that holds for both bodies" in `AGENTS.md`)
 
 #### Manual Validation After Installation
@@ -428,7 +428,7 @@ version's pkgset, so a CLI meant for every shell goes into `~/.local/bin`, as `g
 
 ### Adding a Secret
 Every token lives in 1Password as fields; the repository holds only the files' layouts (see "No Ciphertext in the Repository" in `AGENTS.md`).
-1. A credential a config file needs is one item per registry, profile or account in the `Private` vault, named `<context>@<target>.<type>` with no spaces (see "Item names" in `AGENTS.md`), listed as `<type>:<Item Name>` on the note of each device that needs it; the file's template iterates over them at render time (`docker:`, `npm:`, `aws:`, `azure-sp:`), through `.chezmoitemplates/lib-device-items.tmpl`, and skips an incomplete item with a warning
+1. A credential a config file needs is one item per registry, profile or account in the `Private` vault, titled `<type>:<context>@<target>` (see "Item names" in `AGENTS.md`) and listed by that title on the note of each device that needs it; the file's template iterates over them at render time (`docker:`, `npm:`, `aws:`, `azure-sp:`), through `.chezmoitemplates/lib-device-items.tmpl`, and skips an incomplete item with a warning
 2. A value only a shell needs is a `cred:NAME` field on the device note, which the credential loader exports at runtime
 3. Never a whole file in 1Password. Profile names, feed URLs and organisation names are item fields, never repository content, and item titles appear only on device notes: the repository uses generic names
 4. Give `.github/ci/fixtures/mock-op.sh` the items, with `fixture-<what>-placeholder` values, list them on the fixture device note, and check the render byte for byte in `make test ONLY=template-render`
@@ -494,10 +494,10 @@ chezmoi state delete-bucket --bucket=scriptState
 
 ### 1Password Template Pattern
 Each device has a single **"Device: \<deviceName\>"** Secure Note in the `personal` vault. The note combines two storage mechanisms:
-- **`notesPlain`**: references to external items (`ssh:`, `gpg:`, `pem:`, `docker:`, `npm:`, `aws:`, `azure-sp:`) fetched from the `Private` vault
+- **`notesPlain`**: the titles of external items, one a line, each `<type>:<context>@<target>` (`ssh:`, `gpg:`, `pem:`, `docker:`, `npm:`, `aws:`, `azure-sp:`), fetched from the `Private` vault; a line of the old shape, `<type>:<context>@<target>.<type>`, still names the item `<context>@<target>.<type>`, and `run_after_zz-warn-old-item-names.tmpl` warns about it once an apply (see "Item names" in `AGENTS.md`)
 - **Custom fields**: credential (`cred:NAME`, concealed) and workspace (`ws:NAME`, text) values stored directly on the note
 
-Templates fetch this note (cached by chezmoi) and filter by type prefix. Runtime shell scripts use the `op-loader` to read `cred:` and `ws:` field values directly from the device note — no separate items in the `Private` vault are fetched for these types. Templates read the `ws:` fields too: a workspace named after an `ssh:` entry's `ssh alias` commits and signs as that identity (`.chezmoitemplates/lib-git-identities.tmpl`).
+Templates fetch this note (cached by chezmoi), read each line through `.chezmoitemplates/lib-note-line.tmpl` and filter by its type, and name a file after a title only through `.chezmoitemplates/lib-item-file-name.tmpl`, which drops the title's `<type>:` (Windows reads a `:` in a path as a stream); every SSH and PEM key writer skips, with a warning, a key whose file name `.chezmoitemplates/lib-unsafe-file-name.tmpl` refuses, one still holding a `:`, a `/` or a `\`. Runtime shell scripts use the `op-loader` to read `cred:` and `ws:` field values directly from the device note — no separate items in the `Private` vault are fetched for these types. Templates read the `ws:` fields too: a workspace named after an `ssh:` entry's `ssh alias` commits and signs as that identity (`.chezmoitemplates/lib-git-identities.tmpl`).
 
 **Device-note pattern with type filtering** (every call takes its account from `lib-onepassword.tmpl`, never `"my"`; see "1Password CLI Retry" in `AGENTS.md`):
 ```go
@@ -509,19 +509,17 @@ Templates fetch this note (cached by chezmoi) and filter by type prefix. Runtime
   {{- end -}}
 {{- end -}}
 {{- range splitList "\n" $deviceNotes -}}
-  {{- $entry := . | trim -}}
-  {{- if ne $entry "" -}}
-    {{- $type := index (split ":" $entry) "_0" -}}
-    {{- $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
-    {{- if eq $type "ssh" -}}
-      {{- $item := onepassword $name "Private" $op.account -}}
-      {{- $f := dict -}}
-      {{- range $item.fields -}}
-        {{- if hasKey . "value" -}}
-          {{- $_ := set $f .label .value -}}
-        {{- end -}}
+  {{- $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+  {{- if eq $line.type "ssh" -}}
+    {{- $item := onepassword $line.title "Private" $op.account -}}
+    {{- $f := dict -}}
+    {{- range $item.fields -}}
+      {{- if hasKey . "value" -}}
+        {{- $_ := set $f .label .value -}}
       {{- end -}}
-      {{- $val := index $f "field name" -}}
+    {{- end -}}
+    {{- $val := index $f "field name" -}}
+    {{- $file := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
 ```
 
 **Always guard with `hasKey . "value"`** — some 1Password fields lack a `value` property.

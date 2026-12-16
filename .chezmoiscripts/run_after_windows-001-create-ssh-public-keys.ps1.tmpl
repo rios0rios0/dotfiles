@@ -16,20 +16,25 @@ if (-Not (Test-Path -Path $sshFolderPath)) {
     {{- $deviceNotes = .value -}}
   {{- end -}}
 {{- end -}}
+{{- /* Each name reaches PowerShell as a single-quoted literal, where nothing in a title expands. */ -}}
+{{- /* Such a literal ends at any of PowerShell's five single quotes, ' and U+2018 to U+201B, which */ -}}
+{{- /* a phone's smart punctuation puts into a title, and two in a row are one: each is doubled. */ -}}
+{{- $singleQuotes := `['\x{2018}-\x{201B}]` -}}
 {{- range splitList "\n" $deviceNotes }}
-{{-      $entry := . | trim -}}
-{{-      if ne $entry "" }}
-
-{{-        $type := index (split ":" $entry) "_0" -}}
-{{-        $name := trimPrefix (printf "%s:" $type) $entry | trim -}}
-
-{{-        if eq $type "ssh" }}
-{{-        $item := onepassword $name "Private" $op.account -}}
-{{-        $sshName := $item.title | trim -}}
-{{-        warnf "[windows-ssh-keys] creating public key for \"%s\"" $sshName }}
+{{-      $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+{{-      if eq $line.type "ssh" }}
+{{-        $item := onepassword $line.title "Private" $op.account -}}
+{{- /* The file the SSH config's IdentityFile names: the title without its `ssh:`, never in a path, */ -}}
+{{- /* where Windows would read `ssh:<name>` as a stream of a file named `ssh` (lib-item-file-name.tmpl). */ -}}
+{{-        $sshFile := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
+{{- /* A name that still holds a `:`, a `/` or a `\` names no file (lib-unsafe-file-name.tmpl): no code for it. */ -}}
+{{-        $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $sshFile | trim -}}
+{{-        if $unsafe -}}
+{{-          warnf "[windows-ssh-keys] WARN: skipped \"%s\": %s" $item.title $unsafe -}}
+{{-        else -}}
+{{-        warnf "[windows-ssh-keys] creating public key for \"%s\"" $item.title }}
 
 # read the SSH public key from 1Password
-$sshName = "{{ $sshName }}"
 {{- $f := dict -}}
 {{- range $item.fields -}}
   {{- if hasKey . "value" -}}
@@ -38,10 +43,10 @@ $sshName = "{{ $sshName }}"
 {{- end }}
 $sshPublicKey = "{{ index $f "public key" }}"
 
-# create the public key file
-$publicKeyFilePath = "$sshFolderPath\$sshName.pub"
+# create the public key file, under the name the SSH config's IdentityFile gives it
+$publicKeyFilePath = Join-Path -Path $sshFolderPath -ChildPath '{{ regexReplaceAll $singleQuotes (printf "%s.pub" $sshFile) "${0}${0}" }}'
 Write-Output "Creating public key file: `"$publicKeyFilePath`"..."
-Set-Content -Path $publicKeyFilePath -Value $sshPublicKey -Force
+Set-Content -LiteralPath $publicKeyFilePath -Value $sshPublicKey -Force
 
 {{-        end -}}
 {{-      end -}}

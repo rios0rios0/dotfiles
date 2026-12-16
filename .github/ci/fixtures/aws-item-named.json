@@ -1,6 +1,6 @@
 {
   "id": "mock-aws-named-id",
-  "title": "Named AWS Profile",
+  "title": "aws:Named AWS Profile",
   "category": "API_CREDENTIAL",
   "fields": [
     {

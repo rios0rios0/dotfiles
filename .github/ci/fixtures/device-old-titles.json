@@ -1,0 +1,12 @@
+{
+  "id": "mock-device-old-titles-id",
+  "title": "Device: old-titles",
+  "fields": [
+    {
+      "id": "notesPlain",
+      "type": "STRING",
+      "label": "notesPlain",
+      "value": "ssh:laptop@acme.ssh\ngpg:me@example.com.gpg\npem:acme@deploy.pem\npem:acme@bastion.PEM\ndocker:mine@registry.example.test.docker\nnpm:acme@frontend.npm\naws:acme@prod.aws\nazure-sp:acme@acmecorp.azure-sp\nnote:a line no template reads.note"
+    }
+  ]
+}

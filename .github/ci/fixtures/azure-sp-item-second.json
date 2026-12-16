@@ -1,6 +1,6 @@
 {
   "id": "mock-azure-sp-second-id",
-  "title": "Second Service Principal",
+  "title": "azure-sp:Second Service Principal",
   "category": "API_CREDENTIAL",
   "fields": [
     {

@@ -1,5 +1,5 @@
 {
-  "title": "acme@sub/dir.pem",
+  "title": "pem:acme@sub/dir",
   "category": "SECURE_NOTE",
   "fields": [
     {
