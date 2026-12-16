@@ -27,6 +27,11 @@ if (-Not (Test-Path -Path $sshFolderPath)) {
 {{- /* The file the SSH config's IdentityFile names: the title without its `ssh:`, never in a path, */ -}}
 {{- /* where Windows would read `ssh:<name>` as a stream of a file named `ssh` (lib-item-file-name.tmpl). */ -}}
 {{-        $sshFile := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
+{{- /* A name that still holds a `:`, a `/` or a `\` names no file (lib-unsafe-file-name.tmpl): no code for it. */ -}}
+{{-        $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $sshFile | trim -}}
+{{-        if $unsafe -}}
+{{-          warnf "[windows-ssh-keys] WARN: skipped \"%s\": %s" $item.title $unsafe -}}
+{{-        else -}}
 {{-        warnf "[windows-ssh-keys] creating public key for \"%s\"" $item.title }}
 
 # read the SSH public key from 1Password
@@ -43,5 +48,6 @@ $publicKeyFilePath = Join-Path -Path $sshFolderPath -ChildPath '{{ regexReplaceA
 Write-Output "Creating public key file: `"$publicKeyFilePath`"..."
 Set-Content -LiteralPath $publicKeyFilePath -Value $sshPublicKey -Force
 
+{{-        end -}}
 {{-      end -}}
 {{- end }}

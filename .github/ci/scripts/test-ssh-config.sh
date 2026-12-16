@@ -30,7 +30,8 @@ set -euo pipefail
 # standing where a key goes fails the run with nothing written into it or left behind, and no key
 # reaches what it prints. A note that lists no PEM host, or only hosts no writer can save, renders
 # no script at all, which chezmoi never runs. The quoted title is a name to the config and to every
-# writer, never code.
+# writer, never code. And every SSH and PEM key writer skips, with a warning, a key whose file name
+# would hold a `:`, which Windows reads as a stream of another file, or a `/`, which names a folder.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 MOCK_OP="$REPO_ROOT/.github/ci/fixtures/mock-op.sh"
@@ -530,6 +531,47 @@ for key in 'acme@empty.pem' 'acme@sub/dir.pem' 'acme@end-line.pem'; do
 done
 if [[ "$FAILURES" -eq "$before" ]]; then
     pass "the Android writer renders no script for a note that lists no PEM host, nor for PEM hosts it cannot save, and names each of those in a warning"
+fi
+
+# --- Titles that name no key file ---------------------------------------------------------------
+
+# given a device whose SSH key and two PEM hosts have titles giving file names that hold a `:` or a
+# `/` (lib-unsafe-file-name.tmpl), beside an SSH key and a PEM host whose names are usable, and each
+# key writer: the platform it renders for, its prefix, what starts the line naming a key's file, the
+# names its warnings give the keys it skips, and the one file it names
+ANDROID_SSH_WRITER="$REPO_ROOT/.chezmoiscripts/run_after_android-001-create-ssh-keys.sh.tmpl"
+UNSAFE_WRITERS=(
+    "$PUB_WRITER|windows|windows-ssh-keys|\$publicKeyFilePath = |ssh:laptop@host:22|laptop@acme.ssh.pub"
+    "$PEM_WRITER|windows|windows-pem-keys|\$privateKeyFilePath = |acme@host:2222.pem;acme@sub/dir.pem|acme@deploy.pem"
+    "$ANDROID_SSH_WRITER|android|android-ssh-keys|sshKeyPath=|ssh:laptop@host:22|laptop@acme.ssh"
+    "$ANDROID_PEM_WRITER|android|android-pem-keys|pemFile=|acme@host:2222.pem;acme@sub/dir.pem|acme@deploy.pem"
+)
+before=$FAILURES
+for spec in "${UNSAFE_WRITERS[@]}"; do
+    IFS='|' read -r writer platform prefix marker skipped named <<<"$spec"
+    name="$(basename "$writer" .tmpl)"
+    # when
+    if ! render unsafe-names "$platform" "$writer" >"$TMP/unsafe-$name" 2>"$TMP/unsafe-err-$name"; then
+        fail "unsafe-names: $name does not render: $(cat "$TMP/unsafe-err-$name")"
+        continue
+    fi
+    # then a warning names each key it skips, with the reason
+    IFS=';' read -ra skipped_names <<<"$skipped"
+    for skipped_name in "${skipped_names[@]}"; do
+        grep -qF "[$prefix] WARN: skipped \"$skipped_name\": its file name holds a " "$TMP/unsafe-err-$name" ||
+            fail "unsafe-names: no warning of $name names '$skipped_name': $(tr '\n' ' ' <"$TMP/unsafe-err-$name")"
+    done
+    # and the one file it names is the usable key's: no path holding a `:` or the folder `sub`
+    grep -F "$marker" "$TMP/unsafe-$name" >"$TMP/unsafe-paths-$name" || true
+    if [[ "$(wc -l <"$TMP/unsafe-paths-$name")" -ne 1 ]] || ! grep -qF "$named" "$TMP/unsafe-paths-$name"; then
+        fail "unsafe-names: $name names '$(tr '\n' ' ' <"$TMP/unsafe-paths-$name")', not '$named' alone"
+    fi
+    if grep -qE 'host:|sub/' "$TMP/unsafe-paths-$name"; then
+        fail "unsafe-names: $name builds a path for a key it skips: $(tr '\n' ' ' <"$TMP/unsafe-paths-$name")"
+    fi
+done
+if [[ "$FAILURES" -eq "$before" ]]; then
+    pass "every SSH and PEM key writer skips, with a warning, a key whose file name would hold a ':' or a '/', and writes the others"
 fi
 
 if [[ "$EXIT_CODE" -eq 0 ]]; then

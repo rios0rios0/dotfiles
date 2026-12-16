@@ -25,6 +25,11 @@ chmod 700 "$sshFolder"
     {{- $item := onepassword $line.title "Private" $op.account -}}
     {{- /* The file the SSH config names as IdentityFile: the title without its `ssh:` (lib-item-file-name.tmpl). */ -}}
     {{- $sshFile := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
+    {{- /* A name that still holds a `:`, a `/` or a `\` names no file (lib-unsafe-file-name.tmpl): no code for it. */ -}}
+    {{- $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $sshFile | trim -}}
+    {{- if $unsafe -}}
+    {{-   warnf "[android-ssh-keys] WARN: skipped \"%s\": %s" $item.title $unsafe -}}
+    {{- else -}}
     {{- warnf "[android-ssh-keys] creating keys for \"%s\"" $item.title -}}
 
     {{- $f := dict -}}
@@ -49,5 +54,6 @@ EOF
 {{ $sshPublicKey }}
 EOF
       chmod 644 "$sshKeyPath.pub"
+    {{- end -}}
   {{- end -}}
 {{- end }}

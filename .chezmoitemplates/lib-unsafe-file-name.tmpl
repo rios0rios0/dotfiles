@@ -1,0 +1,16 @@
+{{- /*
+  Why no key may be saved under a file name, or nothing when one may. The name is the one
+  lib-item-file-name.tmpl or lib-pem-file-name.tmpl gives a title, and they drop only its leading
+  `<type>:`, so a `:` inside the name stays (`ssh:laptop@host:22` gives `laptop@host:22.ssh`), as
+  does a `/` or a `\`. Every key is a file in ~/.ssh itself, and a `/` or a `\` would put it in a
+  folder there; Windows reads `<file>:<stream>` as an alternate data stream of `<file>` (NTFS), so a
+  `:` would put the key into a hidden stream of another file, and the file the SSH config names
+  would not exist. The rule is the same on every platform, so a title names a key file on all of
+  them or on none. Every SSH and PEM key writer skips such a key with a warning giving this reason:
+      {{- $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $file | trim -}}
+*/ -}}
+{{- if regexMatch `[/\\]` . -}}
+its file name holds a / or a \, which would put the key in a folder of ~/.ssh
+{{- else if contains ":" . -}}
+its file name holds a :, which Windows reads as a stream of the file before it
+{{- end -}}

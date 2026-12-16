@@ -7,7 +7,8 @@ set -euo pipefail
 # and the line are renamed together. Covers the parser every template reads a line through
 # (lib-note-line.tmpl); the file a title gives (lib-item-file-name.tmpl and lib-pem-file-name.tmpl),
 # never with the title's `<type>:`, which Windows reads as a stream of the file before it, and the
-# same for both shapes; the warning about each line of the old shape
+# same for both shapes; the names no key file may have (lib-unsafe-file-name.tmpl); the warning
+# about each line of the old shape
 # (run_after_zz-warn-old-item-names.tmpl), once a line, from that script alone, naming a title that
 # keeps the item's files where they are; and every template that reads the note rendering the same
 # files for the same items titled either way: the mock 1Password's standard-titles device, which
@@ -161,6 +162,44 @@ else
 fi
 if [[ "$FAILURES" -eq "$before" ]]; then
     pass "a title gives its file without its '<type>:', a new title the file its old one gave, and a PEM name '.pem' only when it lacks it"
+fi
+
+# --- The names no key file may have -------------------------------------------------------------
+
+# A name that still holds a `:` once the title's type is gone, or a `/` or a `\`, names no key file:
+# lib-unsafe-file-name.tmpl gives the reason, and nothing for any other name, a quote and a command
+# substitution among them.
+names=(
+    'laptop@acme.ssh|'
+    'Test SSH Key.ssh|'
+    'acme@deploy.pem|'
+    "acme@it's \$(echo injected).pem|"
+    'laptop@host:22.ssh|:'
+    'acme@sub/dir.pem|/'
+    'acme@sub\dir.pem|\'
+)
+before=$FAILURES
+# given the names
+cases="$(printf '%s\n' "${names[@]}" | jq -R 'split("|") | {name: .[0]}' | jq -cs .)"
+# when
+if ! got="$(each '[{{ includeTemplate "lib-unsafe-file-name.tmpl" .name | trim }}]' "$cases" 2>"$TMP/render-err")"; then
+    fail "lib-unsafe-file-name.tmpl does not render: $(cat "$TMP/render-err")"
+else
+    # then
+    mapfile -t got_lines <<<"$got"
+    for i in "${!names[@]}"; do
+        IFS='|' read -r name char <<<"${names[$i]}"
+        reason="${got_lines[$i]:-}"
+        if [[ -z "$char" ]]; then
+            [[ "$reason" == '[]' ]] || fail "the name '$name' is refused: $reason"
+        else
+            [[ "$reason" == "[its file name holds a "*"$char"* ]] ||
+                fail "the name '$name' is not refused for its '$char': '$reason'"
+        fi
+    done
+fi
+if [[ "$FAILURES" -eq "$before" ]]; then
+    pass "a key file name holding a ':', a '/' or a '\\' is refused, with the reason, and no other name is"
 fi
 
 # --- The warning about the old shape ------------------------------------------------------------

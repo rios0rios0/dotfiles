@@ -17,6 +17,7 @@
 {{-     $item := onepassword $line.title "Private" $op.account -}}
 {{- /* The file the SSH config's IdentityFile names: the title without its `pem:`, `.pem` added only when it lacks it. */ -}}
 {{-     $file := includeTemplate "lib-pem-file-name.tmpl" ($item.title | trim) | trim -}}
+{{-     $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $file | trim -}}
 {{-     $key := "" -}}
 {{-     range $item.fields -}}
 {{-       if and (eq .label "notesPlain") (hasKey . "value") -}}
@@ -24,10 +25,10 @@
 {{-         $key = .value | trimAll "`" | trim -}}
 {{-       end -}}
 {{-     end -}}
-{{-     if eq $key "" -}}
+{{-     if $unsafe -}}
+{{-       warnf "[android-pem-keys] WARN: skipped \"%s\": %s" $file $unsafe -}}
+{{-     else if eq $key "" -}}
 {{-       warnf "[android-pem-keys] WARN: skipped \"%s\": its item's notes hold no key" $file -}}
-{{-     else if contains "/" $file -}}
-{{-       warnf "[android-pem-keys] WARN: skipped \"%s\": its name holds a /, and every key is a file in ~/.ssh itself" $file -}}
 {{-     else if regexMatch (printf "(?m)^%s$" $endOfKey) $key -}}
 {{-       warnf "[android-pem-keys] WARN: skipped \"%s\": its notes hold the line %s, which would cut the key short" $file $endOfKey -}}
 {{-     else -}}

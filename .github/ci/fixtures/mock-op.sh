@@ -89,6 +89,12 @@ case "$CMD" in
                         # line that ends the Android writer's here-document
                         cat "$FIXTURES_DIR/device-unusable-pems.json"
                         ;;
+                    "Device: unsafe-names")
+                        # A device whose SSH key and two PEM hosts have titles that give file names
+                        # holding a `:` or a `/`, which every key writer skips, beside an SSH key and a
+                        # PEM host whose names are usable
+                        cat "$FIXTURES_DIR/device-unsafe-names.json"
+                        ;;
                     # The standard-titles and old-titles devices' items, which a test can tell apart
                     # from the test device's, under either name
                     "docker:mine@registry.example.test" | "mine@registry.example.test.docker")
@@ -105,6 +111,9 @@ case "$CMD" in
                     "pem:acme@empty") serve "$FIXTURES_DIR/pem-item-no-key.json" ;;
                     "pem:acme@sub/dir") serve "$FIXTURES_DIR/pem-item-slash.json" ;;
                     "pem:acme@end-line") serve "$FIXTURES_DIR/pem-item-end-line.json" ;;
+                    # The unsafe-names device's PEM host whose name holds a `:`; its SSH key whose name
+                    # holds one is the default below
+                    "pem:acme@host:2222") serve "$FIXTURES_DIR/pem-item-standard.json" ;;
                     # The items the test device's npm:, aws: and azure-sp: lines name, placeholders
                     # only: a registry with a scope and a token, the one that replaces npmjs, a
                     # second such that is skipped, a username and password login, the default and

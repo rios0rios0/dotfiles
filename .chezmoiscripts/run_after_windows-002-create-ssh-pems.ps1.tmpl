@@ -28,6 +28,11 @@ if (-Not (Test-Path -Path $sshFolderPath)) {
 {{- /* The file the SSH config's IdentityFile names: the title without its `pem:`, `.pem` added */ -}}
 {{- /* only when it lacks it. A path never holds the `pem:`, which Windows would read as a stream. */ -}}
 {{-        $pemFile := includeTemplate "lib-pem-file-name.tmpl" $pemName | trim -}}
+{{- /* A name that still holds a `:`, a `/` or a `\` names no file (lib-unsafe-file-name.tmpl): no code for it. */ -}}
+{{-        $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $pemFile | trim -}}
+{{-        if $unsafe -}}
+{{-          warnf "[windows-pem-keys] WARN: skipped \"%s\": %s" $pemFile $unsafe -}}
+{{-        else -}}
 {{-        warnf "[windows-pem-keys] creating PEM key file \"%s\"" $pemFile }}
 
 # read the PEM private key from 1Password
@@ -44,5 +49,6 @@ $privateKeyFilePath = Join-Path -Path $sshFolderPath -ChildPath '{{ regexReplace
 Write-Host "[windows-pem-keys] creating `"$privateKeyFilePath`""
 Set-Content -LiteralPath $privateKeyFilePath -Value $pemPrivateKey -Force
 
+{{-        end -}}
 {{-      end -}}
 {{- end }}
