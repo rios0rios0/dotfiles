@@ -63,7 +63,7 @@ that way:
 
 | Test (`make test ONLY=<name>`) | What it covers |
 |---|---|
-| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files |
+| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files; a Docker registry named by its item's name |
 | `chezmoiignore` | platform file inclusion logic, and what `.chezmoiremove` deletes: the retired chezmoi key, never the files chezmoi stopped managing |
 | `script-order` | script dependency ordering |
 | `kube-config-order` | the `KUBECONFIG` merge order: `~/.kube/config` first, then `~/.kube/config-files` sorted by name, in bash and zsh |
@@ -207,7 +207,7 @@ sets no `OP_ACCOUNT` or runs the old `op-retry.cmd` shim (see "1Password CLI Ret
 
 Each device has a single **"Device: \<deviceName\>"** Secure Note in the `personal` vault. The note combines two storage mechanisms:
 
-- **`notesPlain`**: lists references to external items (SSH keys, GPG keys, PEM certs, Docker and npm registries, AWS profiles, Azure service principals) in `type:Item Name` format, one per line
+- **`notesPlain`**: lists references to external items (SSH keys, GPG keys, PEM certs, Docker and npm registries, AWS profiles, Azure service principals) in `type:Item Name` format, one per line, each named as "Item names" below says
 - **Custom fields**: store credential and workspace values directly on the device note, with `type:name` labels (e.g., `cred:GH_TOKEN`, `ws:mine`)
 
 Templates fetch this note (cached by chezmoi across all template files) and filter by type prefix.
@@ -219,12 +219,38 @@ Templates fetch this note (cached by chezmoi across all template files) and filt
 | `ssh`  | `notesPlain` entry referencing SSH Key item in `Private` vault | Chezmoi templates |
 | `gpg`  | `notesPlain` entry referencing Secure Note in `Private` vault | Chezmoi templates |
 | `pem`    | `notesPlain` entry referencing Secure Note in `Private` vault | Chezmoi templates |
-| `docker` | `notesPlain` entry referencing Docker registry item in `Private` vault | Chezmoi templates |
+| `docker` | `notesPlain` entry referencing a Docker registry item in `Private` vault: `username` and `credential`, or `identitytoken` alone, and optionally `registry name`, which defaults to the registry the item's name gives | `dot_docker/config.json.tmpl` |
 | `npm`    | `notesPlain` entry referencing an npm registry item in `Private` vault: `registry`, `credential`, and optionally `scope`, `username` and `email` | `private_dot_npmrc.tmpl` (Linux) |
 | `aws`    | `notesPlain` entry referencing an AWS profile item in `Private` vault: `profile`, `access key id`, `secret access key`, and optionally `region` and `output` | `dot_aws/private_credentials.tmpl` and `dot_aws/config.tmpl` (Windows) |
 | `azure-sp` | `notesPlain` entry referencing an Azure service principal item in `Private` vault: `tenant`, `client id` and `client secret` | `dot_azure/private_service_principal_entries.json.tmpl` (Windows) |
 | `cred`   | Field on device note (`cred:NAME` label, concealed value) | Runtime `op-loader` |
 | `ws`     | Field on device note (`ws:NAME` label, text value) | Runtime `op-loader`; chezmoi templates, for each workspace's git identity (see "Git Identities per Workspace") |
+
+**Item names.** Each item a note lists is named `<context>@<target>.<prefix>`: no spaces, and the
+prefix it is listed under as its suffix, so a note reads as a list of names that each say what the
+item reaches. `<context>` is `mine` for a personal account, or the short name of the organisation
+the item belongs to, the one its `ws:<context>` field uses. SSH and GPG keys name their holder
+instead, since each device holds SSH keys of its own and a GPG key signs as one address:
+
+| Prefix | Name | Example |
+|--------|------|---------|
+| `ssh` | `<device>@<context>.ssh`, with a service's name in place of the device for a key no device holds | `laptop@mine.ssh` |
+| `gpg` | `<the address it signs as>.gpg` | `me@example.com.gpg` |
+| `pem` | `<context>@<key name>.pem` | `acme@deploy.pem` |
+| `docker` | `<context>@<registry host>.docker` | `mine@ghcr.io.docker` |
+| `npm` | `<context>@<feed>.npm` | `acme@frontend.npm` |
+| `aws` | `<context>@<profile>.aws` | `acme@prod.aws` |
+| `azure-sp` | `<context>@<tenant>.azure-sp` | `acme@acmecorp.azure-sp` |
+
+A name never reaches the repository (see "No Ciphertext in the Repository", 5), so every example
+here is generic, but it does reach the machine: an SSH key's name becomes the file
+`~/.ssh/<name>.pub`, a PEM key's a file in `~/.ssh` too, and every name shows in the apply's
+messages. The templates still take any
+name, spaces included -- `make test ONLY=ssh-config` keeps SSH keys and PEM hosts named that way --
+and a Docker item without a `registry name` takes its registry from its name: the host in a
+`<context>@<host>.docker` name, or the whole name otherwise. Docker Hub is the exception: the
+Docker CLI keeps its login under `https://index.docker.io/v1/`, never under `docker.io`, so a Hub
+item sets `registry name` to that.
 
 **Device-note pattern with type filtering** (every call takes its account from
 `lib-onepassword.tmpl`, never `"my"`: see "1Password CLI Retry"):

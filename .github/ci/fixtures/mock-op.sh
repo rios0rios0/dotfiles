@@ -52,6 +52,13 @@ case "$CMD" in
                         # A device whose note lists no npm:, aws: or azure-sp: item
                         cat "$FIXTURES_DIR/device-plain-device.json"
                         ;;
+                    "Device: standard-titles")
+                        # A device whose two Docker items have no `registry name`, so their titles
+                        # name the registries: one titled `<context>@<host>.docker`, one a bare host
+                        cat "$FIXTURES_DIR/device-standard-titles.json"
+                        ;;
+                    "mine@registry.example.test.docker") cat "$FIXTURES_DIR/docker-item-standard.json" ;;
+                    "registry.bare.test") cat "$FIXTURES_DIR/docker-item-bare.json" ;;
                     # The items the test device's npm:, aws: and azure-sp: lines name, placeholders
                     # only: a registry with a scope and a token, the one that replaces npmjs, a
                     # second such that is skipped, a username and password login, the default and

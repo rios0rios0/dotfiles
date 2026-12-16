@@ -29,7 +29,12 @@
     {{-       if hasKey $f "credential" }}{{ $registryCredential = trim (index $f "credential") }}{{ end }}
     {{-       $registryName := "" }}
     {{-       if hasKey $f "registry name" }}{{ $registryName = trim (index $f "registry name") }}{{ end }}
-    {{-       if eq $registryName "" }}{{ $registryName = $opItem.title }}{{ end }}
+    {{- /* Without a `registry name`, the title names the registry: the host in a
+           `<context>@<host>.docker` title ("Item names" in AGENTS.md), or the whole title. */}}
+    {{-       if eq $registryName "" }}
+    {{-         $registryName = $opItem.title | trim }}
+    {{-         if and (contains "@" $registryName) (hasSuffix ".docker" $registryName) }}{{ $registryName = trimSuffix ".docker" (last (splitList "@" $registryName)) }}{{ end }}
+    {{-       end }}
     {{-       $identityToken := "" }}
     {{-       if hasKey $f "identitytoken" }}
     {{-         $identityToken = trim (index $f "identitytoken") }}

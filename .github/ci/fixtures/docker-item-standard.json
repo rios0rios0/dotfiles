@@ -1,0 +1,8 @@
+{
+  "id": "mock-docker-standard-id",
+  "title": "mine@registry.example.test.docker",
+  "fields": [
+    {"id": "username", "type": "STRING", "label": "username", "value": "fixture-user-placeholder"},
+    {"id": "credential", "type": "CONCEALED", "label": "credential", "value": "fixture-token-placeholder"}
+  ]
+}

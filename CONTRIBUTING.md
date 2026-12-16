@@ -41,8 +41,9 @@ development practices, refer to the **[Development Guide](https://github.com/rio
    ```bash
    chezmoi doctor
    ```
-8. If a file needs a secret, keep it in 1Password: one item per registry, profile or account, listed
-   as `<type>:<Item Name>` on the note of each device that needs it, for the file's template to
+8. If a file needs a secret, keep it in 1Password: one item per registry, profile or account, named
+   as "Item names" in `AGENTS.md` says and listed as `<type>:<Item Name>` on the note of each device
+   that needs it, for the file's template to
    iterate over, or a `cred:` field on the device note when only a shell needs the value -- never
    `chezmoi add --encrypt`: the repository is public, and `make test ONLY=no-ciphertext` fails any
    ciphertext (see "No Ciphertext in the Repository" in `AGENTS.md`)
