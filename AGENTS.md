@@ -584,9 +584,9 @@ installs both halves:
    ids are that marketplace's because aifiles' `settings.json` and earlier project-scope installs
    use them, and two ids for one plugin would start two copies of its server.
 2. **No server lives in a toolchain's per-version tree.** `dot_zshenv.tmpl` puts one Go's GVM
-   pkgset on `PATH` -- the version gvm chose in the shell it came from, else the newest (see "Go
-   Resolution Must Agree With GVM") -- and NVM's default Node, so a plain `go install` would vanish
-   at the next Go upgrade or `gvm use`, and a plain `npm install -g` at the next Node one. That is how both npm servers went
+   pkgset on `PATH` (gvm's choice, else the newest: see "Go Resolution Must Agree With GVM") and
+   NVM's default Node, so a plain `go install` would vanish at the next Go upgrade or `gvm use`,
+   and a plain `npm install -g` at the next Node one. That is how both npm servers went
    missing on alien-a51: NVM's default moved from v24 to v26 on 2026-11-02, v26's tree received
    none of v24's packages, and this script, unchanged, never ran again, so Claude Code reported
    `pyright-langserver` not found. `gopls` goes into `~/.local/bin`, and the npm servers into
