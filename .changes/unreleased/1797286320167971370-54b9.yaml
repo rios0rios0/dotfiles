@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the `[oh-my-zsh] The symfony6 plugin is deprecated. Use symfony instead.` warning that every new zsh printed once Oh My Zsh merged `symfony2` and `symfony6` into `symfony` (ohmyzsh/ohmyzsh#14333): `dot_zshrc.tmpl` now loads `symfony` instead of `symfony6`, which by then only printed the warning and loaded `symfony`, so the `sf*` aliases and the console completion are unchanged; on an Oh My Zsh from before that change `symfony` is still the Symfony 1 plugin, and `omz update` brings the console completion back'
-time: '2026-12-14T22:12:00.167866891Z'

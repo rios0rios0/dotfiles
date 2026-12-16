@@ -1,4 +1,0 @@
-kind: 'Changed'
-body: 'changed `~/.npmrc` on Linux and `~/.aws/credentials`, `~/.aws/config` and `~/.azure/service_principal_entries.json` on Windows to come from the `npm:`, `aws:` and `azure-sp:` items the device''s 1Password note lists, read through the new `.chezmoitemplates/lib-device-items.tmpl`, so a device gets them only when its note lists the items: on its next apply a device that lists none loses the AWS and Azure files, which chezmoi removes once their templates render empty, and its `~/.npmrc` falls back to registry.npmjs.org alone; an npm item without a scope replaces npmjs, one with a username logs in with a password, the AWS profile named `default` is written as `[default]`, an incomplete item is skipped with a warning, and `~/.npmrc` is now private (`0600`)'
-breaking: true
-time: '2026-12-16T02:08:52.234700213Z'

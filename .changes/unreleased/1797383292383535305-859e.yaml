@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the PEM hosts in the SSH config that Windows and Android render, which a `-}}` before each host''s block glued onto the line before it: the first onto the `###### PEM` header, a comment, so OpenSSH never saw that host and read its lines as part of the host above it, and each later one onto the previous host''s `IdentitiesOnly yes`, an option OpenSSH refuses, and with it the whole file, so a device note with more than one `pem:` entry failed every SSH connection; `make test ONLY=ssh-config` renders two PEM hosts and checks what OpenSSH reads for each'
-time: '2026-12-16T01:08:12.382240928Z'
