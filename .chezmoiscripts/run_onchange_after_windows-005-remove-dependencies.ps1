@@ -150,14 +150,14 @@ function Invoke-TombstoneList {
 # can be retired once every machine has converged (a commit hash from the feature
 # branch changes when the branch is rebased before merge).
 $tombstones = @(
-    # Grammarly -- removed in #293 (2026-11-05)
+    # Grammarly -- removed on 2026-11-05
     "winget:Grammarly.Grammarly",
 
-    # Adobe Acrobat Reader and CCleaner -- replaced by SumatraPDF and BleachBit in #269 (2026-10-27)
+    # Adobe Acrobat Reader and CCleaner -- replaced by SumatraPDF and BleachBit on 2026-10-27
     "winget:Adobe.Acrobat.Reader.64-bit",
     "winget:Piriform.CCleaner",
 
-    # Apps and CLIs no longer used on Windows -- removed in #260 (2026-10-27). jq, bat and
+    # Apps and CLIs no longer used on Windows -- removed on 2026-10-27. jq, bat and
     # shellcheck still come from apt inside WSL, and yq from its GitHub release (`install_yq`).
     # NVM for Windows served only `nvm install --lts` in run_once_before_windows-002; nothing
     # on Windows runs Node any more. The tools' own directories (~\.claude, ~\.claude.json,
@@ -183,10 +183,10 @@ $tombstones = @(
     # which went with the Toolbox
     "path:$HOME\.local\share\jetbrains-themes",
 
-    # Chrome Remote Desktop Host -- removed in #209 (2026-09-29)
+    # Chrome Remote Desktop Host -- replaced by RustDesk on 2026-09-29
     "winget:Google.ChromeRemoteDesktopHost",
 
-    # Cursor and Gemini CLI -- removed in 601cbeb (2026-07-21)
+    # Cursor and Gemini CLI -- removed on 2026-07-21, no longer needed
     "winget:Anysphere.Cursor",
     "npm_global:@google/gemini-cli"
 )

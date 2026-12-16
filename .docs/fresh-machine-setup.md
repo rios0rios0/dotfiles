@@ -477,7 +477,7 @@ Candidates for future issues, in rough order of payoff:
 
 ## Appendix: the original checklist, item by item
 
-The checklist from issue [rios0rios0/dotfiles-archive#30](https://github.com/rios0rios0/dotfiles-archive/issues/30), mapped to what the
+The raw checklist this runbook replaced, of everything to set up on an empty machine, mapped to what the
 repository does today. Items the Windows setup has since dropped are left out: the JetBrains Toolbox
 with the IDEs and ReSharper installed through it, Visual Studio, Postman, Go, jq and Grammarly.
 Script paths are under `.chezmoiscripts/`; winget IDs refer to

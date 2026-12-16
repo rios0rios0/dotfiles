@@ -9,7 +9,8 @@ atuin:
   # tailscale-up shares it on the tailnet. Its own client reaches the server on loopback. Atuin
   # servers never sync with each other, so there is exactly one; the history is complete wherever
   # a device has synced with it since the last command elsewhere. The laptop hosts it until a
-  # machine that is always on exists: #272.
+  # machine that is always on exists, still an open problem: while the laptop is off, the other
+  # devices see none of each other's new commands.
   serverDevice: 'alien-a51'
   # How every other device reaches the server: the server device's MagicDNS name, which WSL
   # resolves through Windows' Tailscale client and Termux through the Tailscale app (Atuin uses the

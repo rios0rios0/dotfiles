@@ -32,8 +32,8 @@ client and Termux through the Tailscale app.
 There is exactly one server: Atuin servers never sync with each other. Each device keeps recording
 while the server is unreachable and catches up the next time both are online, so a device sees
 another's latest commands only after both have been online at the same time as the server. Moving
-the server to a machine that is always on is
-[rios0rios0/dotfiles-archive#272](https://github.com/rios0rios0/dotfiles-archive/issues/272) (see "Moving the server").
+the server to a machine that is always on -- a Raspberry Pi, a NAS or a small VPS would do -- is
+still to do, since there is none yet (see "Moving the server").
 
 ## Setting it up
 

@@ -1,3 +1,3 @@
 kind: 'Security'
-body: 'restarted the history again from a single commit that holds the files of `main` unchanged, once they held no ciphertext, so that not even the post-quantum copies of the six age files that the first restart kept stay fetchable from the public repository: the 13 commits in between, with their pull requests, moved to the private `rios0rios0/dotfiles-before-reset`'
+body: 'restarted the history again from a single commit that holds the files of `main` unchanged, once they held no ciphertext, so that not even the post-quantum copies of the six age files that the first restart kept stay fetchable from the public repository: the 13 commits in between, with their pull requests, are no longer public either'
 time: '2026-12-16T03:13:38.817483316Z'

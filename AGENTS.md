@@ -8,32 +8,55 @@ Cross-platform dotfiles managed with **chezmoi** targeting three platforms: **Li
 
 The "build" is `chezmoi apply`. A CI pipeline validates templates, scripts, and platform logic.
 
-## History Before 2026-12-16 (the Archives)
+## History Before 2026-12-16
 
-The repository restarted twice from one commit that holds the files of the previous `main`
-unchanged, each time to leave encrypted copies behind:
+The repository held age-encrypted files -- six at the end, and until late October 2026 also the
+folder watcher's archives of `~/.kube`, `~/.john` and `~/.sqlmap` and a copy of `~/.histdb` -- and
+whatever a public repository commits stays fetchable: a copy encrypted to a classic X25519 key can
+be recorded today and decrypted once a quantum computer exists (harvest now, decrypt later). So the
+history restarted twice, each time from one commit that holds the files of the previous `main`
+unchanged:
 
-- **2026-12-15, from `80f389e`**, so that no copy encrypted to the classic age keys or the SSH key
-  before them (see "Age Keys") stays fetchable. Everything before it lives in the private
-  `rios0rios0/dotfiles-archive`: its commits, its pull requests and issues up to #318, its releases
-  and its tags.
-- **2026-12-16 (03:05 UTC), from `6a32f12`**, once `main` held no ciphertext at all (see "No
-  Ciphertext in the Repository"), so that not even the post-quantum copies of the six age files
-  that `80f389e` carried stay fetchable. The 13 commits in between, with their pull requests #1 to
-  #6, live in the private `rios0rios0/dotfiles-before-reset`.
+- **2026-12-15.** The first restart left behind the history whose copies were encrypted to classic
+  keys -- the SSH key that signs commits, then the classic `chezmoi.age` (see "Age Keys") -- and
+  kept the six files re-encrypted to the post-quantum `chezmoi-pq.age` (ML-KEM-768 + X25519).
+- **2026-12-16, 03:05 UTC, from `6a32f12`.** Once four of those files had become templates that
+  read 1Password at render time and chezmoi had stopped managing the other two (see "No Ciphertext
+  in the Repository"), the second restart left the post-quantum copies behind too, with the 13
+  commits of the history between the two (the 3.0.0 section of `CHANGELOG.md` says what they
+  changed, together with the four changes merged after 2.2.1 and before the first restart). The
+  public history holds no ciphertext at all, so no future break of any cipher can expose it.
 
-1. **A `#N` written before 2026-12-16 is an archive's.** Tombstones, comments and documents name
-   pull requests and issues by number, most of them beside a date, and this file names a few commits
-   by hash: #1 to #6 dated 2026-12-15 are `rios0rios0/dotfiles-before-reset`'s, and every other
-   number is `rios0rios0/dotfiles-archive`'s. Read them with `gh pr view <N> -R <archive>` (or
-   `gh issue view`). Keep writing the date beside a number, since it is what tells the numberings
-   apart.
-2. **Never push to this repository from a clone made before 2026-12-16 03:05 UTC.** Such a clone
-   still holds an old history, and any of its branches would bring its commits, and the encrypted
-   copies in them, back where anyone can fetch them. Point its `origin` at the archive of its
-   history and clone this repository afresh. A chezmoi source that only pulls needs neither:
-   `chezmoi update` moves its `main` onto the new commit (rehearsed for both restarts).
-3. **A `.gitleaksignore` fingerprint for anything `6a32f12` carries names that commit**, with the
+The history before 2026-12-16 03:05 UTC, its pull requests, issues, releases and tags included, is
+no longer public.
+
+1. **Pull request and issue numbers restarted at #1, and the old commit hashes resolve to nothing.**
+   The documents, comments and tombstones therefore explain a change from before in place -- what
+   changed, when and why -- instead of citing its number or hash: write about one the same way.
+2. **Never push from a clone made before 2026-12-16 03:05 UTC while it holds the old history.** Any
+   branch it keeps from before carries every old commit, and the encrypted copies in them, back
+   where anyone can fetch them. Clone afresh, or move the clone over:
+   - Before anything fetches, record the tip its `main` was last synced with:
+     `old_tip=$(git rev-parse origin/main)`. `git merge-base "$old_tip" main` must succeed; when it
+     fails, something fetched first (an IDE, say), and the old tip is `origin/main@{1}` or `@{2}`
+     -- `git reflog origin/main` may not list it, since `git clone` records no reflog there.
+   - `git fetch --prune --prune-tags --force origin`, which deletes the old tags too.
+   - `git rebase --autostash --onto origin/main "$old_tip" main` replays only the commits never
+     pushed, which `git log --oneline "$old_tip"..main` lists beforehand. A branch with work of its
+     own takes the same rebase; delete every other branch from before.
+   - Before the first push, `git rev-list --max-parents=0 <branch>` must print
+     `6a32f122d27de71d401f509a246a99e247acbaa9` alone.
+   - Deleting the old objects afterwards is optional, since a push sends only what its branch
+     reaches, and `git reflog expire --expire=now --all` would delete every stash too, which all
+     the worktrees of a clone share.
+
+   A chezmoi source that only pulls needs none of this: `chezmoi update` moves its `main` onto the
+   new commit (rehearsed for both restarts).
+3. **aifiles restarted too, on 2026-12-16 at 00:05 UTC.** An old clone at `~/.config/aisync/repo`
+   cannot follow, since `aisync pull` runs a plain `git pull`, which stops at a history that shares
+   no commit with its own: move it aside, and the next `chezmoi apply` clones the new history (see
+   "AI Rules Sync", 2).
+4. **A `.gitleaksignore` fingerprint for anything `6a32f12` carries names that commit**, with the
    line in the file, since the commit adds every file whole.
 
 ## Quality Commands
@@ -335,8 +358,9 @@ no gap: five back to back from one process all went through.
 The approval is the other half. On Windows 1Password ties it to "the PID of the process that
 invokes 1Password CLI, plus the start time", and "commands executed in a sub-shell require separate
 authorization" ([its security model](https://www.1password.dev/cli/app-integration-security)), so
-one approval covers an apply only while one process runs every `op` call. #281 put a batch shim in
-front of `op.exe` on Windows, and every item then asked for an approval of its own.
+one approval covers an apply only while one process runs every `op` call. A batch shim put in front
+of `op.exe` on Windows on 2026-10-29, to retry past the gap, made every item ask for an approval of
+its own.
 
 | Platform | What chezmoi runs | Past the gap |
 |----------|-------------------|--------------|
@@ -410,12 +434,12 @@ This repository is a **sync**, not a bootstrapper. Deleting an `install_*()` fun
 **When removing a dependency, always do all three:**
 
 1. Delete the `install_*()` function (or package-list entry) from the platform installer.
-2. Add a `"<strategy>:<target>"` tombstone to the removal script of **every** platform that installed it, with a comment referencing the pull request that removed it. Not a commit hash from the feature branch: a rebase before merge rewrites it, which is how the `keychain` entries came to cite `9b19f46`, a commit that never reached `main`.
+2. Add a `"<strategy>:<target>"` tombstone to the removal script of **every** platform that installed it, with a comment referencing the pull request that removed it. Not a commit hash from the feature branch: a rebase before merge rewrites it, which is how the `keychain` entries once came to cite a commit that never reached `main`.
 3. Add any orphaned config directory to `.chezmoiremove`.
 
 Strategies live in `.chezmoitemplates/lib-remove-dependencies.sh` (shared by Linux and Android; Windows has its own inline set): `apt`, `gh_extension`, `npm_global`, `path`, `pipx`, `winget`. Every handler is idempotent and silent when the target is already absent.
 
-`npm_global` removes the package from the active npm's tree and from the tree of every Node.js NVM installed, each with that Node's own `node` and npm. A package sits in whichever Node was NVM's default when this repository installed it, and an older Node stays installed for the projects that pin it, where `nvm use` puts its copy back on PATH: alien-a51 keeps Node v24 for the projects that pin it, and its tree still held the `pyright` and `typescript-language-server` copies that #301 moved out while the active tree was v26's.
+`npm_global` removes the package from the active npm's tree and from the tree of every Node.js NVM installed, each with that Node's own `node` and npm. A package sits in whichever Node was NVM's default when this repository installed it, and an older Node stays installed for the projects that pin it, where `nvm use` puts its copy back on PATH: alien-a51 keeps Node v24 for the projects that pin it, and its tree still held the `pyright` and `typescript-language-server` copies left behind when Claude Code's language servers moved out of NVM's per-version trees on 2026-11-21 (see "Claude Code Language Servers"), while the active tree was v26's.
 
 A removal that leaves its target behind is reported (`WARN: failed to remove ...`), never counted as removed. The Windows handlers decide that by checking whether the package or path is still there, not by the uninstaller's exit code, which can be 0 when nothing was removed. The scripts still exit 0, so a failed removal is not retried until the tombstone list changes.
 
@@ -986,7 +1010,8 @@ chezmoi touches only the individual files there that "JSON Patching" and "Claude
 OpenCode's `opencode.json` and `cli.json`. The home-level instructions are not aisync's at all: the
 machine's environment reality (WSL facts, the interactive `cp`/`rm`/`mv` guards, quoting rules) is the
 home guide chezmoi writes to `~/AGENTS.md`, which both tools read (see "The Home AGENTS.md"); aisync
-syncs no `CLAUDE.md` or `AGENTS.md` at a tool's root (rios0rios0/aisync#213, rios0rios0/aifiles#36);
+syncs no `CLAUDE.md` or `AGENTS.md` at a tool's root (rios0rios0/aisync#213, and aifiles dropped its
+copies on 2026-10-29);
 and chezmoi deletes the copies older aisync releases left, `~/.claude/CLAUDE.md` and
 `~/.config/opencode/AGENTS.md`. `rules/`, `agents/`, `commands/` and `skills/` carry the portable
 content.
@@ -1066,14 +1091,14 @@ content.
     Instructions need no exclusion: aifiles carries none (11), and the phone's guide is the home guide
     rendered for Termux.
 11. **chezmoi manages nothing in aisync's allowlists, and `.chezmoiremove` lists nothing aisync
-    writes.** aifiles syncs only Claude Code and OpenCode (rios0rios0/aifiles#34 dropped Cursor, Codex
-    and Copilot), and chezmoi manages neither tool's directory; the `.cursor` entry in
-    `.chezmoiremove` is the retired Cursor CLI's tombstone (601cbeb), not a path aisync writes.
+    writes.** aifiles syncs only Claude Code and OpenCode (it dropped Cursor, Codex and Copilot on
+    2026-10-28), and chezmoi manages neither tool's directory; the `.cursor` entry in `.chezmoiremove`
+    is the tombstone of the Cursor CLI, retired on 2026-07-21, not a path aisync writes.
     `~/.claude/CLAUDE.md` and `~/.config/opencode/AGENTS.md` are deleted on every apply because aisync
     wrote them until the home guide took over their job, and writes them no more: no tool's allowlist
     names a root `CLAUDE.md` or `AGENTS.md` (rios0rios0/aisync#213), and aifiles neither carries them
     nor lets an older aisync sync them, through `/CLAUDE.md` and `/AGENTS.md` in its `.aisyncignore`
-    (rios0rios0/aifiles#36). Deleting the copies left behind, and whatever Claude Code's `/memory`
+    (both since 2026-10-29). Deleting the copies left behind, and whatever Claude Code's `/memory`
     writes there, therefore never fights a pull. `make test ONLY=aifiles-sync` checks that those two are
     the only such entries.
 
@@ -1407,7 +1432,7 @@ Restoring another device's archive makes it this machine's database: `omniroute-
 ## Home-Secrets Backups
 
 `~/.john`, `~/.sqlmap` and `~/.kube` (`config` and `config-files`) stopped syncing through chezmoi
-in #276 -- security-tool state and cluster config, not good to commit to the repository, and the
+on 2026-10-28 -- security-tool state and cluster config, not good to commit to the repository, and the
 inotify folder watcher that used to archive them was flaky. `secrets-backup` backs them up off the
 machine instead, as a smaller twin of the OmniRoute backups: one age-encrypted archive per run,
 kept here and copied to the personal OneDrive. Setup and usage are in `.docs/secrets-backup.md`.
@@ -1431,9 +1456,9 @@ kept here and copied to the personal OneDrive. Setup and usage are in `.docs/sec
    substituted. The archives written before a rotation stay encrypted to the key it replaced, which
    the export keeps as `secrets-backup-key.old-<UTC time>` and `secrets-restore` tries, naming the
    old item (`replaced` in `age-keys.yaml`) when no key here opens an archive.
-2. **chezmoi never deletes unmanaged files, and this never re-adds them.** #276 left the folders on
-   each machine but out of the repository; the backup only reads them. It is not the watcher reborn:
-   no inotify, no `chezmoi add`, nothing written back into the source.
+2. **chezmoi never deletes unmanaged files, and this never re-adds them.** Dropping the folders from
+   the source left them on each machine but out of the repository; the backup only reads them. It
+   is not the watcher reborn: no inotify, no `chezmoi add`, nothing written back into the source.
 3. **The archive carries only the configured sources, and the restore refuses anything else.** The
    age recipient is public (`.chezmoidata/age-keys.yaml`), so a planted archive is possible;
    `secrets_entry_allowed` runs every tar entry -- on write and again on restore -- through the
@@ -1766,8 +1791,8 @@ database the repository carried as encrypted files that nothing ever committed a
 
 1. **One server.** Atuin servers never sync with each other, so `serverDevice` names exactly one; a
    container on a second device would hold a second, separate history. It is the laptop until a
-   machine that is always on exists (#272). Moving it leaves the old device's `tailscale serve`
-   entry behind (Tailscale's item 11): `tailscale serve --tcp=8888 off` there.
+   machine that is always on exists, and none does yet. Moving it leaves the old device's
+   `tailscale serve` entry behind (Tailscale's item 11): `tailscale serve --tcp=8888 off` there.
 2. **The server's own client syncs on loopback.** Under WSL the machine's own name resolves to
    `127.0.1.1` from `/etc/hosts`, not to its tailnet address, so `lib-atuin.tmpl` renders
    `127.0.0.1` for the server's device and `serverHost` for every other one.
@@ -2516,7 +2541,9 @@ and a config rendered before keeps an `encryption: age` that nothing uses until 
 `chezmoi init`. The copies encrypted to the chezmoi key left the public history when it restarted
 on 2026-12-16 (see "History Before 2026-12-16"), but every credential they held is still to be
 rotated: the history before 2026-12-15 kept them public under classic keys, and a clone can keep
-them.
+them. So is every credential in what the folder watcher encrypted here until 2026-10-28 -- the
+cluster credentials in the `~/.kube` archives above all -- and any secret a command line left in
+the copy of `~/.histdb` the repository held until the day before.
 
 The backups still write age-encrypted archives (see "Age Keys"), but outside the repository: on the
 machine and in the personal OneDrive. `make test ONLY=no-ciphertext` fails when a tracked path

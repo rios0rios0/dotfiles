@@ -1,7 +1,7 @@
 # Home-Secrets Backups
 
 `~/.john`, `~/.sqlmap` and `~/.kube` (`config` and `config-files`) stopped syncing through chezmoi
-in [rios0rios0/dotfiles-archive#276](https://github.com/rios0rios0/dotfiles-archive/pull/276): they are security-tool state and cluster
+on 2026-10-28, when the folder watcher was removed: they are security-tool state and cluster
 config, not good to commit to a dotfiles repository, and the inotify folder watcher that used to
 archive them into the chezmoi source was flaky. `secrets-backup` backs them up off the machine
 instead — one age-encrypted archive per run, kept on the machine and copied to the personal
