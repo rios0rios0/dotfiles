@@ -71,8 +71,9 @@ local-services/omniroute/compose.yaml
 # stopped holding ciphertext: of the six files it held age-encrypted, the AWS and Azure CLI files
 # and `.npmrc` became templates that read the 1Password items the device note lists, and chezmoi
 # stopped managing the other two. Nothing decrypts with the key any more, and it still opens the
-# copies the public history keeps (80f389e), so no machine should hold it: 1Password keeps the items
-# (`chezmoi-pq.age`, `chezmoi.age`) until the credentials those copies held are rotated.
+# copies the private archives keep (see "History Before 2026-12-16" in AGENTS.md), so no machine
+# should hold it: 1Password keeps the items (`chezmoi-pq.age`, `chezmoi.age`) until the credentials
+# those copies held are rotated.
 # `.chezmoiignore` ignores `.ssh` on Linux, but that pattern matches `.ssh` alone, so the key inside
 # it is removed there too, as on Windows (`make test ONLY=chezmoiignore`). Android never had either.
 # The two files chezmoi stopped managing, `.azure/azureProfile.json` (the Azure CLI rewrites it) and

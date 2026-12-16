@@ -137,9 +137,9 @@ changes, so edit it there. Inside a project, the project's own instructions come
 {{ end -}}
 - CI requires a branch rebased on top of `main` before it is pushed: rebase first.
 - Changes to the dotfiles go through a branch and a pull request on
-  `github.com/rios0rios0/dotfiles`, whose history restarted on 2026-12-15. Never push to it from a
-  clone made before then, which would bring the old history back: point that clone at
-  `rios0rios0/dotfiles-archive`.
+  `github.com/rios0rios0/dotfiles`, whose history restarted on 2026-12-16. Never push to it from a
+  clone made before then, which would bring the old history back: point that clone at the private
+  archive its `AGENTS.md` names.
 - The rules, agents, commands and skills under `~/.claude` and `~/.config/opencode` are synced by
   aisync: edit them in place, never in `~/.config/aisync/repo`, and never commit them to the
   dotfiles.
