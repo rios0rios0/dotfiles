@@ -248,7 +248,9 @@ here is generic, but it does reach the machine: an SSH key's name becomes the fi
 messages. The templates still take any
 name, spaces included -- `make test ONLY=ssh-config` keeps SSH keys and PEM hosts named that way --
 and a Docker item without a `registry name` takes its registry from its name: the host in a
-`<context>@<host>.docker` name, or the whole name otherwise.
+`<context>@<host>.docker` name, or the whole name otherwise. Docker Hub is the exception: the
+Docker CLI keeps its login under `https://index.docker.io/v1/`, never under `docker.io`, so a Hub
+item sets `registry name` to that.
 
 **Device-note pattern with type filtering** (every call takes its account from
 `lib-onepassword.tmpl`, never `"my"`: see "1Password CLI Retry"):

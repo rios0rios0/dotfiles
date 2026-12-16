@@ -33,7 +33,7 @@
            `<context>@<host>.docker` title ("Item names" in AGENTS.md), or the whole title. */}}
     {{-       if eq $registryName "" }}
     {{-         $registryName = $opItem.title | trim }}
-    {{-         if hasSuffix ".docker" $registryName }}{{ $registryName = trimSuffix ".docker" (last (splitList "@" $registryName)) }}{{ end }}
+    {{-         if and (contains "@" $registryName) (hasSuffix ".docker" $registryName) }}{{ $registryName = trimSuffix ".docker" (last (splitList "@" $registryName)) }}{{ end }}
     {{-       end }}
     {{-       $identityToken := "" }}
     {{-       if hasKey $f "identitytoken" }}
