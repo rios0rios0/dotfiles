@@ -18,11 +18,13 @@
        other profiles, [sso-session ...], [services ...] and the rest. The comments that end a
        section that goes, after its last setting, stay too: they introduce what follows it;
     4. the items' sections are appended, marked, in the note's order, a blank line before each.
-  It skips the items private_credentials.tmpl skips, which warns about them. A section runs from
-  its header line to the next one, a header read as the AWS CLI reads it, up to the first `]`. The
-  file keeps its line endings: CRLF when it has any, as the AWS CLI writes them on Windows, and LF
-  for a new file. A file with no marked section, on a device that lists no item, is passed through
-  byte for byte, and an apply over the file the last one wrote changes nothing.
+  It skips the items private_credentials.tmpl skips, which warns about them. A section runs from its
+  header line to the next one, a header read as the AWS CLI reads it, up to the first `]`. The file
+  keeps its line endings: CRLF when it has any, as the AWS CLI writes them on Windows, and LF for a
+  new file. It keeps a UTF-8 BOM, which Windows PowerShell 5.1 writes, and reads the section behind
+  it: missed, a marked one there would be kept and written again. A file with no marked section, on
+  a device that lists no item, is passed through byte for byte, and an apply over the file the last
+  one wrote changes nothing.
 
   When nothing is left, the output is empty, and chezmoi deletes the file, or creates none: a device
   with no profiles gets no ~/.aws/config. chezmoi takes an output of blank lines alone as empty too.
@@ -31,7 +33,13 @@
   orphans what earlier applies wrote, unless the old marker is matched too.
 */ -}}
 {{- $marker := "# written by chezmoi from an aws: item on this device's note; edit the item, not this section" -}}
-{{- $eol := ternary "\r\n" "\n" (contains "\r\n" .chezmoi.stdin) -}}
+{{- $raw := .chezmoi.stdin -}}
+{{- $bom := "" -}}
+{{- if hasPrefix "\ufeff" $raw -}}
+{{-   $bom = "\ufeff" -}}
+{{-   $raw = trimPrefix "\ufeff" $raw -}}
+{{- end -}}
+{{- $eol := ternary "\r\n" "\n" (contains "\r\n" $raw) -}}
 {{- $items := (includeTemplate "lib-device-items.tmpl" (dict "type" "aws" "ctx" .) | fromJson).items -}}
 {{- /* The items' sections, and the profile names they write. */ -}}
 {{- $names := dict -}}
@@ -53,7 +61,7 @@
 {{- /* The file as the lines before its first section, which $kept starts with, and its sections. */ -}}
 {{- $kept := list -}}
 {{- $sections := list -}}
-{{- range $line := splitList "\n" (.chezmoi.stdin | replace "\r\n" "\n" | trimSuffix "\n") -}}
+{{- range $line := splitList "\n" ($raw | replace "\r\n" "\n" | trimSuffix "\n") -}}
 {{-   if regexMatch `^\[[^\]]+\]` (trim $line) -}}
 {{-     $sections = append $sections (dict "lines" (list $line)) -}}
 {{-   else if $sections -}}
@@ -122,7 +130,7 @@
 {{-     $parts = prepend $blocks (slice $kept 0 $end | join $eol) -}}
 {{-   end -}}
 {{-   if $parts -}}
-{{-     printf "%s%s" (join (print $eol $eol) $parts) $eol -}}
+{{-     printf "%s%s%s" $bom (join (print $eol $eol) $parts) $eol -}}
 {{-   end -}}
 {{- else -}}
 {{-   .chezmoi.stdin -}}

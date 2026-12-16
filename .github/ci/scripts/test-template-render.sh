@@ -493,9 +493,10 @@ done
 # hands it the file a Windows home holds: none; a profile of its own; the unmarked sections the
 # template before it wrote, with the profile `aws login` added after them; the section an apply wrote
 # for an item the note no longer lists, which takes along nothing but itself; the file an apply wrote;
-# and CRLF line endings, which it keeps. On a device that lists none it outputs nothing for a file
-# holding only the sections an apply wrote, or for no file, and passes a file of its own through
-# untouched, though it lacks a final newline.
+# CRLF line endings, which it keeps; and the BOM Windows PowerShell 5.1 writes, which it keeps too,
+# reading the section behind it. On a device that lists none it outputs nothing for a file holding
+# only the sections an apply wrote, a BOM before them included, or for no file, and passes a file of
+# its own through untouched, though it lacks a final newline.
 marker="# written by chezmoi from an aws: item on this device's note; edit the item, not this section"
 aws_config="[default]
 $marker
@@ -526,8 +527,14 @@ modify_exactly "the test device with the section of an item it no longer lists" 
 modify_exactly "the test device with the file an apply wrote" "$windows" "$config" "$merged" "$merged"
 modify_exactly "the test device with CRLF line endings" "$windows" "$config" \
     "${own_profile//$'\n'/$'\r\n'}" "${merged//$'\n'/$'\r\n'}"
+bom=$'\xef\xbb\xbf'
+modify_exactly "the test device with a UTF-8 BOM before the sections an apply wrote" "$windows" "$config" \
+    "$bom$aws_config" "$bom$aws_config"
 modify_exactly "a device that lists none, with the sections an apply wrote" "$plain_windows" "$config" \
     "$aws_config" "" \
+    '[aws] removed [default] from ~/.aws/config' '[aws] removed [profile fixture-named-profile] from ~/.aws/config'
+modify_exactly "a device that lists none, with the sections an apply wrote behind a UTF-8 BOM" "$plain_windows" \
+    "$config" "$bom$aws_config" "" \
     '[aws] removed [default] from ~/.aws/config' '[aws] removed [profile fixture-named-profile] from ~/.aws/config'
 modify_exactly "a device that lists none, with no file" "$plain_windows" "$config" "" ""
 modify_exactly "a device that lists none, with a profile of its own" "$plain_windows" "$config" \

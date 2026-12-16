@@ -2537,15 +2537,15 @@ fields, and the repository holds only the files' layouts:
    the file. Each section an item writes carries a comment line of its own under its header,
    `# written by chezmoi from an aws: item on this device's note; edit the item, not this section`,
    which names no item (5). An apply drops every marked section, and any unmarked one of a listed
-   item's profile, which the item's replaces; keeps everything else, comments included, as it is and
-   in its order; and appends the items' sections, marked, in the note's order. A file left with
-   nothing is deleted, and none is created on a device with no profiles: chezmoi takes an empty
-   output the way it takes an empty template, whether or not the file exists. An unmarked section
-   cannot be told from a hand-made one, so a section the template wrote before it marked its
-   sections stays once its item leaves the note: apply while the item is still listed, which marks
-   the section, or delete it by hand. `~/.aws/credentials` is `private_credentials.tmpl`'s alone and
-   rewritten whole on every apply: a key goes into an item, never into the file, where the next
-   apply would drop it.
+   item's profile, which the item's replaces; keeps everything else, comments, CRLF line endings
+   and a BOM included, as it is and in its order; and appends the items' sections, marked, in the
+   note's order. A file left with nothing is deleted, and none is created on a device with no
+   profiles: chezmoi takes an empty output the way it takes an empty template, whether or not the
+   file exists. An unmarked section cannot be told from a hand-made one, so a section the template
+   wrote before it marked its sections stays once its item leaves the note: apply while the item is
+   still listed, which marks the section, or delete it by hand. `~/.aws/credentials` is
+   `private_credentials.tmpl`'s alone and rewritten whole on every apply: a key goes into an item,
+   never into the file, where the next apply would drop it.
 
 Until 2026-12-15 six files were age-encrypted here, to the chezmoi key:
 
