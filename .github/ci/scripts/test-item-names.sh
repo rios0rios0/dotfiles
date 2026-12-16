@@ -406,33 +406,41 @@ fi
 
 # --- No path holds a title's type ---------------------------------------------------------------
 
-# The Linux and Android writers name their files from the title too: the Android SSH keys and the
-# GPG key the Linux import passes through a file. Windows' writers and the SSH config are checked
-# in `make test ONLY=ssh-config`, under pwsh where it is installed.
+# The Android SSH writer names its files from the title too, and the Linux GPG import names no file
+# from one at all: each key passes through a file of a folder mktemp makes. Windows' writers and the
+# SSH config are checked in `make test ONLY=ssh-config`, under pwsh where it is installed, and the
+# import in `make test ONLY=gpg-import`.
 declare -A SSH_FILES=(
     [testdevice]='Second SSH Key.ssh|Test SSH Key.ssh'
     [standard-titles]='laptop@acme.ssh'
     [old-titles]='laptop@acme.ssh'
 )
-declare -A GPG_FILES=(
-    [testdevice]='Second GPG Key.gpg|Test GPG Key.gpg'
-    [standard-titles]='me@example.com.gpg'
-    [old-titles]='me@example.com.gpg'
+declare -A GPG_KEYS=(
+    [testdevice]=2
+    [standard-titles]=1
+    [old-titles]=1
 )
+GPG_TITLES=('Test GPG Key' 'Second GPG Key' 'me@example.com')
 before=$FAILURES
 for device in testdevice standard-titles old-titles; do
     # given the device's note
     # when
     ssh_files="$(render "$device" android .chezmoiscripts/run_after_android-001-create-ssh-keys.sh.tmpl |
         sed -n "s|^sshFile='\(.*\)'\$|\1|p" | sort | paste -sd'|' -)"
-    gpg_files="$(render "$device" linux .chezmoiscripts/run_after_linux-002-import-gpg-keys.sh.tmpl |
-        sed -n 's|^gpgName="\(.*\)"$|\1|p' | sort | paste -sd'|' -)"
+    render "$device" linux .chezmoiscripts/run_after_linux-002-import-gpg-keys.sh.tmpl >"$TMP/gpg-$device" ||
+        fail "$device: the GPG import does not render"
+    gpg_keys="$(grep -cx 'import_gpg_key' "$TMP/gpg-$device" || true)"
     # then
     [[ "$ssh_files" == "${SSH_FILES[$device]}" ]] || fail "$device: the Android writer saves '$ssh_files', not '${SSH_FILES[$device]}'"
-    [[ "$gpg_files" == "${GPG_FILES[$device]}" ]] || fail "$device: the GPG import writes '$gpg_files', not '${GPG_FILES[$device]}'"
+    [[ "$gpg_keys" == "${GPG_KEYS[$device]}" ]] || fail "$device: the GPG import imports $gpg_keys keys, not ${GPG_KEYS[$device]}"
+    for title in "${GPG_TITLES[@]}"; do
+        if grep -qF "$title" "$TMP/gpg-$device"; then
+            fail "$device: the GPG import names something after the title '$title': $(grep -nF "$title" "$TMP/gpg-$device" | tr '\n' ' ')"
+        fi
+    done
 done
 if [[ "$FAILURES" -eq "$before" ]]; then
-    pass "the Android SSH writer and the Linux GPG import name each file without the title's type"
+    pass "the Android SSH writer names each file without the title's type, and the Linux GPG import names nothing after a title"
 fi
 
 if [[ "$EXIT_CODE" -eq 0 ]]; then
