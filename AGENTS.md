@@ -86,7 +86,7 @@ that way:
 
 | Test (`make test ONLY=<name>`) | What it covers |
 |---|---|
-| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files; a Docker registry named by its item's name; the file the Windows PEM writer saves each key to, and the old copy it looks for only beside a title it added `.pem` to |
+| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files; `~/.aws/config`'s merge with the profiles a home already holds, and no file created where a device lists none and had none; a Docker registry named by its item's name; the file the Windows PEM writer saves each key to, and the old copy it looks for only beside a title it added `.pem` to |
 | `chezmoiignore` | platform file inclusion logic, and what `.chezmoiremove` deletes: the retired chezmoi key, never the files chezmoi stopped managing |
 | `script-order` | script dependency ordering |
 | `kube-config-order` | the `KUBECONFIG` merge order: `~/.kube/config` first, then `~/.kube/config-files` sorted by name, in bash and zsh |
@@ -244,7 +244,7 @@ Templates fetch this note (cached by chezmoi across all template files) and filt
 | `pem`    | `notesPlain` entry referencing Secure Note in `Private` vault | Chezmoi templates |
 | `docker` | `notesPlain` entry referencing a Docker registry item in `Private` vault: `username` and `credential`, or `identitytoken` alone, and optionally `registry name`, which defaults to the registry the item's name gives | `dot_docker/config.json.tmpl` |
 | `npm`    | `notesPlain` entry referencing an npm registry item in `Private` vault: `registry`, `credential`, and optionally `scope`, `username` and `email` | `private_dot_npmrc.tmpl` (Linux) |
-| `aws`    | `notesPlain` entry referencing an AWS profile item in `Private` vault: `profile`, `access key id`, `secret access key`, and optionally `region` and `output` | `dot_aws/private_credentials.tmpl` and `dot_aws/config.tmpl` (Windows) |
+| `aws`    | `notesPlain` entry referencing an AWS profile item in `Private` vault: `profile`, `access key id`, `secret access key`, and optionally `region` and `output` | `dot_aws/private_credentials.tmpl` and `dot_aws/modify_config` (Windows) |
 | `azure-sp` | `notesPlain` entry referencing an Azure service principal item in `Private` vault: `tenant`, `client id` and `client secret` | `dot_azure/private_service_principal_entries.json.tmpl` (Windows) |
 | `cred`   | Field on device note (`cred:NAME` label, concealed value) | Runtime `op-loader` |
 | `ws`     | Field on device note (`ws:NAME` label, text value) | Runtime `op-loader`; chezmoi templates, for each workspace's git identity (see "Git Identities per Workspace") |
@@ -471,9 +471,11 @@ from the file extension (`.json` has none), Windows has no `#!`, and the apply a
 | Compare with `toJson`, never `eq` on decoded values | A missing key decodes to `""`, and `eq` between a string and a bool is an error rather than `false` |
 | Invalid JSON fails the template | The old scripts started from `{}` and replaced the file; failing leaves it for a person to repair |
 
-`modify_dot_wslconfig` applies the same rules to an INI file, line by line (see "WSL Settings"), and
+`modify_dot_wslconfig` applies the same rules to an INI file, line by line (see "WSL Settings"),
 `AppData/Roaming/Docker/modify_settings-store.json` to Docker Desktop's settings on Windows (see
-"Docker Desktop Settings").
+"Docker Desktop Settings"), and `dot_aws/modify_config` to the AWS CLI's `~/.aws/config` on Windows,
+which `make test ONLY=template-render` covers, since it reads 1Password (see "No Ciphertext in the
+Repository", 8).
 
 `make test ONLY=modify-scripts` runs each one through `chezmoi cat` in a sandbox, and fails when
 any `modify_` file that chezmoi resolves for Windows is not a modify-template.
@@ -2519,37 +2521,55 @@ fields, and the repository holds only the files' layouts:
 5. **Item titles appear only on device notes**, since a title can name an employer too. The
    repository, its fixtures and its documents use generic names.
 6. **A device gets these files only when its note lists the items.** One that lists none gets a
-   `~/.npmrc` holding npmjs alone, and no AWS or Azure file: a template that renders empty makes
-   chezmoi remove its target, so an apply there deletes the copies an earlier one wrote.
-   `make test ONLY=template-render` checks that, with what `chezmoi status` reports for such a home.
+   `~/.npmrc` holding npmjs alone, no AWS credentials and no Azure file, and a `~/.aws/config` only
+   when it holds profiles of its own (8): a template that renders empty makes chezmoi remove its
+   target, and so does a modify-template that outputs nothing, so an apply there deletes the copies
+   an earlier one wrote. `make test ONLY=template-render` checks that, with what `chezmoi status`
+   reports for such a home.
 7. **The mock 1Password serves every item a template reads** (`.github/ci/fixtures/mock-op.sh`),
    with plain placeholders -- `fixture-<what>-placeholder` -- never a realistic key format or a PEM
    header, which gitleaks flags whatever the context. The fixture device note lists at least two
    items of each type and an incomplete one, and `make test ONLY=template-render` checks the renders
    byte for byte, for it and for a device that lists none.
+8. **`~/.aws/config` is shared with the AWS CLI; `~/.aws/credentials` is not.** `aws login`,
+   `aws configure sso` and `aws configure set` write profiles of their own into the config, which
+   hold no secret and belong to the device, so `dot_aws/modify_config` merges instead of rendering
+   the file. Each section an item writes carries a comment line of its own under its header,
+   `# written by chezmoi from an aws: item on this device's note; edit the item, not this section`,
+   which names no item (5). An apply drops every marked section, and any unmarked one of a listed
+   item's profile, which the item's replaces; keeps everything else, comments included, as it is and
+   in its order; and appends the items' sections, marked, in the note's order. A file left with
+   nothing is deleted, and none is created on a device with no profiles: chezmoi takes an empty
+   output the way it takes an empty template, whether or not the file exists. An unmarked section
+   cannot be told from a hand-made one, so a section the template wrote before it marked its
+   sections stays once its item leaves the note: apply while the item is still listed, which marks
+   the section, or delete it by hand. `~/.aws/credentials` is `private_credentials.tmpl`'s alone and
+   rewritten whole on every apply: a key goes into an item, never into the file, where the next
+   apply would drop it.
 
 Until 2026-12-15 six files were age-encrypted here, to the chezmoi key:
 
 | File | Since 2026-12-15 | Where |
 |------|------------------|-------|
-| `~/.aws/credentials` | `dot_aws/private_credentials.tmpl`: a profile for each `aws:` item | Windows |
-| `~/.aws/config` | `dot_aws/config.tmpl`: the same profiles, `[default]` for the one named `default`, with each item's region and output | Windows |
+| `~/.aws/credentials` | `dot_aws/private_credentials.tmpl`: a profile for each `aws:` item, and nothing else | Windows |
+| `~/.aws/config` | `dot_aws/modify_config`: the same profiles, `[default]` for the one named `default`, with each item's region and output, each section marked, merged with the profiles the AWS CLI writes (8) | Windows |
 | `~/.azure/service_principal_entries.json` | `dot_azure/private_service_principal_entries.json.tmpl`: a login for each `azure-sp:` item, in the CLI's own layout | Windows |
 | `~/.npmrc` | `private_dot_npmrc.tmpl`: a registry for each `npm:` item; one without a scope replaces npmjs | Linux |
 | `~/.azure/azureProfile.json` | not managed: the Azure CLI rewrites it itself, so a new machine runs `az login` once (see `.docs/fresh-machine-setup.md`) | nowhere |
 | `~/.npmrc.2` | not managed | nowhere |
 
 On the devices whose notes list the items, the four templates render the bytes the encrypted files
-held. The two files chezmoi no longer manages stay on the machines that have them: `.chezmoiremove`
-names neither. chezmoi's `encryption` setting, the chezmoi key and its recipients file went with the
-ciphertext: `.chezmoiremove` deletes `~/.ssh/chezmoi` and `~/.age_recipients` from every machine,
-and a config rendered before keeps an `encryption: age` that nothing uses until the next
-`chezmoi init`. The copies encrypted to the chezmoi key left the public history when it restarted
-on 2026-12-16 (see "History Before 2026-12-16"), but every credential they held is still to be
-rotated: the history before 2026-12-15 kept them public under classic keys, and a clone can keep
-them. So is every credential in what the folder watcher encrypted here until 2026-10-28 -- the
-cluster credentials in the `~/.kube` archives above all -- and any secret a command line left in
-the copy of `~/.histdb` the repository held until the day before.
+held, but for the marker lines in `~/.aws/config` (8). The two files chezmoi no longer manages stay
+on the machines that have them: `.chezmoiremove` names neither. chezmoi's `encryption` setting, the
+chezmoi key and its recipients file went with the ciphertext: `.chezmoiremove` deletes
+`~/.ssh/chezmoi` and `~/.age_recipients` from every machine, and a config rendered before keeps an
+`encryption: age` that nothing uses until the next `chezmoi init`. The copies encrypted to the
+chezmoi key left the public history when it restarted on 2026-12-16 (see "History Before
+2026-12-16"), but every credential they held is still to be rotated: the history before 2026-12-15
+kept them public under classic keys, and a clone can keep them. So is every credential in what the
+folder watcher encrypted here until 2026-10-28 -- the cluster credentials in the `~/.kube` archives
+above all -- and any secret a command line left in the copy of `~/.histdb` the repository held until
+the day before.
 
 The backups still write age-encrypted archives (see "Age Keys"), but outside the repository: on the
 machine and in the personal OneDrive. `make test ONLY=no-ciphertext` fails when a tracked path

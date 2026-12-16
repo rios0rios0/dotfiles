@@ -1,0 +1,129 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /*
+  Writes the profiles of the `aws:` items this device's note lists into ~/.aws/config (Windows only,
+  see .chezmoiignore), and keeps every profile no item writes: `aws login`, `aws configure sso` and
+  `aws configure set` write the file too, and what they add there holds no secret, so it belongs to
+  the device rather than to an item. Keys always belong to an item: ~/.aws/credentials is
+  private_credentials.tmpl's alone, rewritten whole on each apply. A modify-template for the reasons
+  given in modify_dot_claude.json at the source root, which also explain why it has no .tmpl suffix.
+
+  Each item's section -- `[default]` for the profile named default, `[profile <name>]` for the
+  others, with the item's region and output when it has them -- carries $marker as a line of its
+  own under its header. The marker names no item: item titles appear only on device notes. On each
+  apply:
+    1. every marked section goes, so the profile of an item the note no longer lists goes with it;
+    2. so does an unmarked section of a listed item's profile, which the item's section replaces:
+       one written by hand, or by this file's template before it marked what it writes;
+    3. everything else stays, as it is and in its order: the text before the first section, the
+       other profiles, [sso-session ...], [services ...] and the rest. The comments that end a
+       section that goes, after its last setting, stay too: they introduce what follows it;
+    4. the items' sections are appended, marked, in the note's order, a blank line before each.
+  It skips the items private_credentials.tmpl skips, which warns about them. A section runs from
+  its header line to the next one, a header read as the AWS CLI reads it, up to the first `]`. The
+  file keeps its line endings: CRLF when it has any, as the AWS CLI writes them on Windows, and LF
+  for a new file. A file with no marked section, on a device that lists no item, is passed through
+  byte for byte, and an apply over the file the last one wrote changes nothing.
+
+  When nothing is left, the output is empty, and chezmoi deletes the file, or creates none: a device
+  with no profiles gets no ~/.aws/config. chezmoi takes an output of blank lines alone as empty too.
+  An unmarked section stays once its item is gone, since nothing tells it from one written by hand:
+  apply while the item is still listed, which marks it, or delete it by hand. Changing $marker
+  orphans what earlier applies wrote, unless the old marker is matched too.
+*/ -}}
+{{- $marker := "# written by chezmoi from an aws: item on this device's note; edit the item, not this section" -}}
+{{- $eol := ternary "\r\n" "\n" (contains "\r\n" .chezmoi.stdin) -}}
+{{- $items := (includeTemplate "lib-device-items.tmpl" (dict "type" "aws" "ctx" .) | fromJson).items -}}
+{{- /* The items' sections, and the profile names they write. */ -}}
+{{- $names := dict -}}
+{{- $blocks := list -}}
+{{- range $items -}}
+{{-   $f := .fields -}}
+{{-   $profile := get $f "profile" -}}
+{{-   if and (ne $profile "") (ne (get $f "access key id") "") (ne (get $f "secret access key") "") -}}
+{{-     $_ := set $names $profile true -}}
+{{-     $lines := list (ternary "[default]" (printf "[profile %s]" $profile) (eq $profile "default")) $marker -}}
+{{-     range $key := list "region" "output" -}}
+{{-       with get $f $key -}}
+{{-         $lines = append $lines (printf "%s = %s" $key .) -}}
+{{-       end -}}
+{{-     end -}}
+{{-     $blocks = append $blocks (join $eol $lines) -}}
+{{-   end -}}
+{{- end -}}
+{{- /* The file as the lines before its first section, which $kept starts with, and its sections. */ -}}
+{{- $kept := list -}}
+{{- $sections := list -}}
+{{- range $line := splitList "\n" (.chezmoi.stdin | replace "\r\n" "\n" | trimSuffix "\n") -}}
+{{-   if regexMatch `^\[[^\]]+\]` (trim $line) -}}
+{{-     $sections = append $sections (dict "lines" (list $line)) -}}
+{{-   else if $sections -}}
+{{-     $section := last $sections -}}
+{{-     $_ := set $section "lines" (append $section.lines $line) -}}
+{{-   else -}}
+{{-     $kept = append $kept $line -}}
+{{-   end -}}
+{{- end -}}
+{{- /* For each section: its profile's name ($name, empty for a section that is no profile), whether
+       it carries the marker, and its last line that is neither blank nor a comment ($last). One
+       that goes leaves in $kept the comments after that line. */ -}}
+{{- $dropped := false -}}
+{{- range $sections -}}
+{{-   $lines := .lines -}}
+{{-   $title := regexReplaceAll `^\[([^\]]+)\].*$` (trim (first $lines)) "${1}" | trim -}}
+{{-   $name := "" -}}
+{{-   if eq $title "default" -}}
+{{-     $name = "default" -}}
+{{-   else if regexMatch `^profile\s` $title -}}
+{{-     $name = regexReplaceAll `^profile\s+` $title "" -}}
+{{-   end -}}
+{{-   $marked := false -}}
+{{-   $last := 0 -}}
+{{-   range $i, $line := $lines -}}
+{{-     $t := trim $line -}}
+{{-     if eq $t $marker -}}
+{{-       $marked = true -}}
+{{-       $last = $i -}}
+{{-     else if and $t (not (regexMatch `^[#;]` $t)) -}}
+{{-       $last = $i -}}
+{{-     end -}}
+{{-   end -}}
+{{-   if or $marked (hasKey $names $name) -}}
+{{-     $dropped = true -}}
+{{-     if not (hasKey $names $name) -}}
+{{-       warnf "[aws] removed [%s] from ~/.aws/config: no aws: item on this device's note writes it any more" $title -}}
+{{-     else if not $marked -}}
+{{-       warnf "[aws] replaced [%s] in ~/.aws/config with the section its aws: item writes" $title -}}
+{{-     end -}}
+{{-     $comments := false -}}
+{{-     range $line := slice $lines (add1 $last) -}}
+{{-       if trim $line -}}
+{{-         $comments = true -}}
+{{-       end -}}
+{{-       if $comments -}}
+{{-         $kept = append $kept $line -}}
+{{-       end -}}
+{{-     end -}}
+{{-   else -}}
+{{-     $kept = concat $kept $lines -}}
+{{-   end -}}
+{{- end -}}
+{{- /* Unless a section goes or an item has one, the file is passed through byte for byte.
+       Otherwise what stays comes first, without the blank lines it ends with, and then the items'
+       sections, a blank line apart. */ -}}
+{{- if or $dropped $blocks -}}
+{{-   $end := 0 -}}
+{{-   range $i, $line := $kept -}}
+{{-     if trim $line -}}
+{{-       $end = add1 $i -}}
+{{-     end -}}
+{{-   end -}}
+{{-   $parts := $blocks -}}
+{{-   if $end -}}
+{{-     $parts = prepend $blocks (slice $kept 0 $end | join $eol) -}}
+{{-   end -}}
+{{-   if $parts -}}
+{{-     printf "%s%s" (join (print $eol $eol) $parts) $eol -}}
+{{-   end -}}
+{{- else -}}
+{{-   .chezmoi.stdin -}}
+{{- end -}}

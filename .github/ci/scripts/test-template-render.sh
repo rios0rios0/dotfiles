@@ -377,15 +377,15 @@ fi
 # or more of each, and an incomplete one of each, which the templates skip with a warning. ~/.npmrc
 # gets a registry with a scope (its URL lacking the final slash, its scope the @), one without a
 # scope that replaces npmjs (a second such is skipped), and a username and password login, whose
-# password npm reads base64-encoded; ~/.aws/credentials and ~/.aws/config the default profile and a
-# named one; ~/.azure/service_principal_entries.json two service principals, in the CLI's own
-# layout, with no final newline. Windows deploys the AWS and Azure files, with no account named, and
-# Linux ~/.npmrc, with one. A device that lists none gets npmjs alone and three empty files, which
-# chezmoi removes.
+# password npm reads base64-encoded; ~/.aws/credentials the default profile and a named one;
+# ~/.azure/service_principal_entries.json two service principals, in the CLI's own layout, with no
+# final newline. Windows deploys the AWS and Azure files, with no account named, and Linux ~/.npmrc,
+# with one. A device that lists none gets npmjs alone and two empty files, which chezmoi removes.
+# ~/.aws/config is a modify-template, with cases of its own below.
 # render_exactly <label> <override data> <template> <expected bytes> [<warning it prints>...]
 render_exactly() {
-    local label="$1" override="$2" template="$3" expected="$4" warning missing=""
-    shift 4
+    local label="$1" override="$2" template="$3"
+    shift 3
     # Rendered into a file: $(...) would drop a final newline, which is part of what is checked.
     if ! "$CHEZMOI" execute-template --config="$TMPDIR/chezmoi.yaml" --override-data "$override" \
         <"$REPO_ROOT/$template" >"$TMPDIR/rendered" 2>"$TMPDIR/rendered.err"; then
@@ -393,6 +393,41 @@ render_exactly() {
         EXIT_CODE=1
         return
     fi
+    check_rendered "$label" "$template" "$@"
+}
+# modify_exactly <label> <override data> <modify-template> <the target's current bytes> <expected bytes>
+#     [<warning it prints>...]: render_exactly for a modify-template, which reads the target from
+#     .chezmoi.stdin. It may print the warnings given and no others: a modify-template says something
+#     only when it changes the file.
+modify_exactly() {
+    local label="$1" override="$2" template="$3" current="$4" line warning extra=""
+    shift 4
+    if ! printf '%s' "$current" | "$CHEZMOI" execute-template --config="$TMPDIR/chezmoi.yaml" \
+        --override-data "$override" --with-stdin --file "$REPO_ROOT/$template" \
+        >"$TMPDIR/rendered" 2>"$TMPDIR/rendered.err"; then
+        echo "[test-template-render] FAIL: $template does not render for $label: $(tail -n 1 "$TMPDIR/rendered.err")" >&2
+        EXIT_CODE=1
+        return
+    fi
+    while IFS= read -r line; do
+        [[ "$line" == "[mock-op]"* ]] && continue
+        for warning in "${@:2}"; do
+            [[ "$line" == *"$warning"* ]] && continue 2
+        done
+        extra+=" [$line]"
+    done <"$TMPDIR/rendered.err"
+    if [[ -n "$extra" ]]; then
+        echo "[test-template-render] FAIL: $template for $label also prints$extra" >&2
+        EXIT_CODE=1
+        return
+    fi
+    check_rendered "$label" "$template" "$@"
+}
+# check_rendered <label> <template> <expected bytes> [<warning it prints>...]: the last render's
+# output against the bytes expected, and its stderr for each warning
+check_rendered() {
+    local label="$1" template="$2" expected="$3" warning missing=""
+    shift 3
     for warning in "$@"; do
         grep -qF -- "$warning" "$TMPDIR/rendered.err" || missing+=" [$warning]"
     done
@@ -424,12 +459,6 @@ aws_secret_access_key = fixture-aws-secret-default-placeholder
 aws_access_key_id = fixture-aws-key-id-named-placeholder
 aws_secret_access_key = fixture-aws-secret-named-placeholder
 '
-aws_config='[default]
-region = eu-west-1
-
-[profile fixture-named-profile]
-output = json
-'
 azure_principals='[
     {
         "tenant": "fixture-azure-tenant-1-placeholder",
@@ -449,29 +478,75 @@ for platform in windows linux; do
     override="{\"chezmoi\":{\"os\":\"$platform\"}}"
     render_exactly "the test device on $platform" "$override" "dot_aws/private_credentials.tmpl" "$aws_credentials" \
         '[aws] WARN: skipped "Incomplete AWS Profile"'
-    render_exactly "the test device on $platform" "$override" "dot_aws/config.tmpl" "$aws_config"
     render_exactly "the test device on $platform" "$override" "dot_azure/private_service_principal_entries.json.tmpl" \
         "$azure_principals" '[azure] WARN: skipped "Incomplete Service Principal"'
 done
 plain='"deviceName":"plain-device"'
 render_exactly "a device that lists none" "{$plain,\"chezmoi\":{\"os\":\"linux\"}}" "private_dot_npmrc.tmpl" \
     $'registry=https://registry.npmjs.org/\n'
-for template in dot_aws/private_credentials.tmpl dot_aws/config.tmpl dot_azure/private_service_principal_entries.json.tmpl; do
+for template in dot_aws/private_credentials.tmpl dot_azure/private_service_principal_entries.json.tmpl; do
     render_exactly "a device that lists none" "{$plain,\"chezmoi\":{\"os\":\"windows\"}}" "$template" ""
 done
 
+# ~/.aws/config: the AWS CLI writes it too (`aws login`, `aws configure sso`), so the modify-template
+# writes each item's section under a marker line and keeps every other section as it is. Each case
+# hands it the file a Windows home holds: none; a profile of its own; the unmarked sections the
+# template before it wrote, with the profile `aws login` added after them; the section an apply wrote
+# for an item the note no longer lists, which takes along nothing but itself; the file an apply wrote;
+# and CRLF line endings, which it keeps. On a device that lists none it outputs nothing for a file
+# holding only the sections an apply wrote, or for no file, and passes a file of its own through
+# untouched, though it lacks a final newline.
+marker="# written by chezmoi from an aws: item on this device's note; edit the item, not this section"
+aws_config="[default]
+$marker
+region = eu-west-1
+
+[profile fixture-named-profile]
+$marker
+output = json
+"
+own_profile='[profile acme-dev]
+login_session = fixture-login-session-placeholder
+region = us-east-1
+'
+merged="$own_profile"$'\n'"$aws_config"
+legacy=$'[default]\nregion = eu-west-1\n\n[profile fixture-named-profile]\noutput = json\n\n'
+gone="[profile acme-gone]"$'\n'"$marker"$'\nregion = us-west-2\n\n# acme, signed in with aws login\n'
+windows='{"chezmoi":{"os":"windows"}}'
+plain_windows="{$plain,\"chezmoi\":{\"os\":\"windows\"}}"
+config=dot_aws/modify_config
+modify_exactly "the test device with no file" "$windows" "$config" "" "$aws_config"
+modify_exactly "the test device with a profile of its own" "$windows" "$config" "$own_profile" "$merged"
+modify_exactly "the test device with the unmarked sections of the template before" "$windows" "$config" \
+    "$legacy$own_profile" "$merged" \
+    '[aws] replaced [default] in ~/.aws/config' '[aws] replaced [profile fixture-named-profile] in ~/.aws/config'
+modify_exactly "the test device with the section of an item it no longer lists" "$windows" "$config" \
+    "$gone$merged" $'# acme, signed in with aws login\n'"$merged" \
+    '[aws] removed [profile acme-gone] from ~/.aws/config'
+modify_exactly "the test device with the file an apply wrote" "$windows" "$config" "$merged" "$merged"
+modify_exactly "the test device with CRLF line endings" "$windows" "$config" \
+    "${own_profile//$'\n'/$'\r\n'}" "${merged//$'\n'/$'\r\n'}"
+modify_exactly "a device that lists none, with the sections an apply wrote" "$plain_windows" "$config" \
+    "$aws_config" "" \
+    '[aws] removed [default] from ~/.aws/config' '[aws] removed [profile fixture-named-profile] from ~/.aws/config'
+modify_exactly "a device that lists none, with no file" "$plain_windows" "$config" "" ""
+modify_exactly "a device that lists none, with a profile of its own" "$plain_windows" "$config" \
+    "${own_profile%$'\n'}" "${own_profile%$'\n'}"
+
 # A device that lists none loses the three files on its next apply: chezmoi removes a target whose
-# template renders empty. `chezmoi status` reports what an apply would do, with ` D` for a removal,
-# here in a home of its own that still holds the files; the test device's home would only see them
-# change.
+# template renders empty, and the output of a modify-template counts the same, so ~/.aws/config goes
+# when it holds only the sections an apply wrote. `chezmoi status` reports what an apply would do,
+# with ` D` for a removal, here in a home of its own that still holds the files; the test device's
+# home would only see them change.
 # removals <device>: what chezmoi would remove of the three files from a Windows home that holds them
 removals() {
     local home="$TMPDIR/home-$1" target
     rm -rf "${home:?}"
     mkdir -p "$home/.aws" "$home/.azure"
-    for target in .aws/credentials .aws/config .azure/service_principal_entries.json; do
+    for target in .aws/credentials .azure/service_principal_entries.json; do
         printf 'placeholder\n' >"$home/$target"
     done
+    printf '%s' "$aws_config" >"$home/.aws/config"
     "$CHEZMOI" --config="$TMPDIR/chezmoi.yaml" --destination "$home" --persistent-state "$home.boltdb" \
         --override-data "{\"deviceName\":\"$1\",\"chezmoi\":{\"os\":\"windows\"}}" \
         status "$home/.aws/credentials" "$home/.aws/config" "$home/.azure/service_principal_entries.json" 2>/dev/null |
@@ -486,6 +561,32 @@ if [[ "$plain_removals" == ".aws/config .aws/credentials .azure/service_principa
     echo "[test-template-render] PASS: an apply on a device that lists none removes the three files, and one on the test device keeps them" >&2
 else
     echo "[test-template-render] FAIL: an apply would remove [$plain_removals] on a device that lists none and [$test_removals] on the test device" >&2
+    EXIT_CODE=1
+fi
+
+# And an apply creates no ~/.aws/config where there was none on a device that lists none: an empty
+# output leaves an absent target absent. On the test device it writes the items' sections.
+# applied_config <device>: applies ~/.aws/config alone, and nothing else, to a Windows home that has
+# none, which the caller then looks in
+applied_config() {
+    local home="$TMPDIR/home-applied-$1"
+    rm -rf "${home:?}"
+    mkdir -p "$home/.aws"
+    "$CHEZMOI" --config="$TMPDIR/chezmoi.yaml" --destination "$home" --persistent-state "$home.boltdb" \
+        --override-data "{\"deviceName\":\"$1\",\"chezmoi\":{\"os\":\"windows\"}}" \
+        apply --force --include files "$home/.aws/config" 2>/dev/null
+}
+# given a Windows home with no ~/.aws/config for each device
+# when chezmoi applies the file
+plain_applied=0 test_applied=0
+applied_config plain-device || plain_applied=$?
+applied_config testdevice || test_applied=$?
+# then
+if [[ "$plain_applied$test_applied" == "00" && ! -e "$TMPDIR/home-applied-plain-device/.aws/config" ]] &&
+    cmp -s "$TMPDIR/home-applied-testdevice/.aws/config" <(printf '%s' "$aws_config"); then
+    echo "[test-template-render] PASS: an apply creates no ~/.aws/config on a device that lists none, and writes the items' sections on the test device" >&2
+else
+    echo "[test-template-render] FAIL: applying ~/.aws/config to a home without one: exit $plain_applied on a device that lists none, which $( [[ -e "$TMPDIR/home-applied-plain-device/.aws/config" ]] && echo now has one || echo has none), and exit $test_applied on the test device" >&2
     EXIT_CODE=1
 fi
 
