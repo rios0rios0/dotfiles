@@ -8,24 +8,32 @@ Cross-platform dotfiles managed with **chezmoi** targeting three platforms: **Li
 
 The "build" is `chezmoi apply`. A CI pipeline validates templates, scripts, and platform logic.
 
-## History Before 2026-12-15 (the Archive)
+## History Before 2026-12-16 (the Archives)
 
-On 2026-12-15 the repository restarted from one commit, `80f389e`, which holds the files of the
-previous `main` unchanged, so that no copy encrypted to the classic age keys or the SSH key before
-them (see "Age Keys") stays fetchable from it. Everything before that commit lives in the private
-`rios0rios0/dotfiles-archive`: its commits, its pull requests and issues up to #318, its releases
-and its tags.
+The repository restarted twice from one commit that holds the files of the previous `main`
+unchanged, each time to leave encrypted copies behind:
 
-1. **A `#N` written before then is the archive's.** Tombstones, comments and documents name pull
-   requests and issues by number, most of them beside a date, and this file names a few commits by
-   hash: read them with `gh pr view <N> -R rios0rios0/dotfiles-archive` (or `gh issue view`). Keep
-   writing the date beside a number, since it is what tells the two numberings apart.
-2. **Never push to this repository from a clone made before then.** Such a clone still holds the old
-   history, and any of its branches would bring every old encrypted copy back where anyone can fetch
-   it. Point its `origin` at `rios0rios0/dotfiles-archive` and clone this repository afresh. A
-   chezmoi source that only pulls needs neither: `chezmoi update` moves its `main` onto the new
-   commit.
-3. **A `.gitleaksignore` fingerprint for anything `80f389e` carries names that commit**, with the
+- **2026-12-15, from `80f389e`**, so that no copy encrypted to the classic age keys or the SSH key
+  before them (see "Age Keys") stays fetchable. Everything before it lives in the private
+  `rios0rios0/dotfiles-archive`: its commits, its pull requests and issues up to #318, its releases
+  and its tags.
+- **2026-12-16 (03:05 UTC), from `6a32f12`**, once `main` held no ciphertext at all (see "No
+  Ciphertext in the Repository"), so that not even the post-quantum copies of the six age files
+  that `80f389e` carried stay fetchable. The 13 commits in between, with their pull requests #1 to
+  #6, live in the private `rios0rios0/dotfiles-before-reset`.
+
+1. **A `#N` written before 2026-12-16 is an archive's.** Tombstones, comments and documents name
+   pull requests and issues by number, most of them beside a date, and this file names a few commits
+   by hash: #1 to #6 dated 2026-12-15 are `rios0rios0/dotfiles-before-reset`'s, and every other
+   number is `rios0rios0/dotfiles-archive`'s. Read them with `gh pr view <N> -R <archive>` (or
+   `gh issue view`). Keep writing the date beside a number, since it is what tells the numberings
+   apart.
+2. **Never push to this repository from a clone made before 2026-12-16 03:05 UTC.** Such a clone
+   still holds an old history, and any of its branches would bring its commits, and the encrypted
+   copies in them, back where anyone can fetch them. Point its `origin` at the archive of its
+   history and clone this repository afresh. A chezmoi source that only pulls needs neither:
+   `chezmoi update` moves its `main` onto the new commit (rehearsed for both restarts).
+3. **A `.gitleaksignore` fingerprint for anything `6a32f12` carries names that commit**, with the
    line in the file, since the commit adds every file whole.
 
 ## Quality Commands
@@ -2479,9 +2487,10 @@ held. The two files chezmoi no longer manages stay on the machines that have the
 names neither. chezmoi's `encryption` setting, the chezmoi key and its recipients file went with the
 ciphertext: `.chezmoiremove` deletes `~/.ssh/chezmoi` and `~/.age_recipients` from every machine,
 and a config rendered before keeps an `encryption: age` that nothing uses until the next
-`chezmoi init`. `80f389e` still carries the copies encrypted to the chezmoi key: dropping them
-takes another restart of the history, and every credential they held is to be rotated, since a
-clone or a fork can keep them.
+`chezmoi init`. The copies encrypted to the chezmoi key left the public history when it restarted
+on 2026-12-16 (see "History Before 2026-12-16"), but every credential they held is still to be
+rotated: the history before 2026-12-15 kept them public under classic keys, and a clone can keep
+them.
 
 The backups still write age-encrypted archives (see "Age Keys"), but outside the repository: on the
 machine and in the personal OneDrive. `make test ONLY=no-ciphertext` fails when a tracked path

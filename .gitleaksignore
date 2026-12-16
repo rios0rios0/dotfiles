@@ -4,19 +4,9 @@
 # Plain <file>:<line> shapes are silently ignored by gitleaks and suppress nothing.
 # Every entry needs a date and a justification for why the match is not a secret.
 #
-# The history restarted on 2026-12-15 from one commit, 80f389e, which adds every
+# The history restarted on 2026-12-16 from one commit, 6a32f12, which adds every
 # file whole: a finding in it names that commit and the line in the file. The
-# entries written before then named commits that only the private
-# rios0rios0/dotfiles-archive holds, for strings since rewritten, so they went.
-
-# 2026-12-15 -- Two export-key tests stood an OpenSSH private key in for the
-# chezmoi key the repository used before age, to check that the export replaced
-# it. The GitLab-customised ruleset (`make sast`'s second pass) matches the
-# OPENSSH private key header sentinel alone, with no check on the body, and the
-# body there is the literal `AAAA` -- there is no key material. Written in 9156b55
-# (2026-10-27, now in the archive), where nothing suppressed them; the default
-# ruleset, which CI runs, does not match them. The chezmoi key's retirement
-# (2026-12-15) removed both cases, and the Windows test with them; the entries
-# stay while 80f389e is in the history, which gitleaks scans.
-80f389e903fc895d8c06bf570f759a275104f856:.github/ci/scripts/test-export-keys.sh:SSH private key:157
-80f389e903fc895d8c06bf570f759a275104f856:.github/ci/scripts/test-export-key-windows.ps1:SSH private key:24
+# entries written before then named commits that only the private archives hold
+# (see "History Before 2026-12-16" in AGENTS.md), for strings the new root no
+# longer holds, so they went: the last two, for 80f389e, suppressed the two
+# export-key test strings that the chezmoi key's retirement (2026-12-15) removed.
