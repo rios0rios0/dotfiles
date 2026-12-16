@@ -53,8 +53,10 @@ case "$CMD" in
                         cat "$FIXTURES_DIR/device-plain-device.json"
                         ;;
                     "Device: standard-titles")
-                        # A device whose two Docker items have no `registry name`, so their titles
-                        # name the registries: one titled `<context>@<host>.docker`, one a bare host
+                        # A device whose items carry standard titles: two Docker items with no
+                        # `registry name`, so their titles name the registries, one titled
+                        # `<context>@<host>.docker` and one a bare host, and two PEM hosts titled
+                        # `<context>@<key name>.pem`, one with the extension in capitals
                         cat "$FIXTURES_DIR/device-standard-titles.json"
                         ;;
                     "mine@registry.example.test.docker") cat "$FIXTURES_DIR/docker-item-standard.json" ;;
@@ -75,6 +77,11 @@ case "$CMD" in
                     "Test Service Principal") cat "$FIXTURES_DIR/azure-sp-item-first.json" ;;
                     "Second Service Principal") cat "$FIXTURES_DIR/azure-sp-item-second.json" ;;
                     "Incomplete Service Principal") cat "$FIXTURES_DIR/azure-sp-item-incomplete.json" ;;
+                    # The standard-titles device's PEM hosts, whose titles already end in the
+                    # extension, so the key file is the title as it is: before the *PEM* glob,
+                    # which the capitals of the second would match
+                    "acme@deploy.pem") cat "$FIXTURES_DIR/pem-item-standard.json" ;;
+                    "acme@bastion.PEM") cat "$FIXTURES_DIR/pem-item-standard-upper.json" ;;
                     "Second PEM Key")
                         # The device note's second PEM host, which differs from the first in
                         # every field, so a test can tell the two hosts apart
