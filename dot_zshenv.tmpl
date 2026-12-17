@@ -22,6 +22,18 @@ export __ZSHENV_SOURCED_PID="$$"
 if [[ -n "$PREFIX" && -d "$PREFIX/tmp" ]]; then
     export TMPDIR="${TMPDIR:-$PREFIX/tmp}"
 fi
+
+###### age: Post-Quantum Keys Only #######################################################################################
+# age 1.4.0 refuses every classic key when AGE_PQC_REQUIRED is YES: it encrypts to no recipient that
+# is not post-quantum (an X25519 `age1` one, an SSH key) and decrypts no file encrypted to one,
+# which a quantum computer could one day open too. Unset, it does both with a warning. Every age key
+# of the dotfiles is post-quantum (see "Age Keys" in the repository's AGENTS.md), so nothing here
+# needs a classic one. A value this shell inherits is kept, and a command's own always wins: a file
+# written to a classic key still opens on purpose, with that key, through
+# `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT age -d -i <classic key> <file>`, which goes on refusing to
+# encrypt to one. The systemd units that run age set the variable themselves, since they read no
+# ~/.zshenv.
+export AGE_PQC_REQUIRED="${AGE_PQC_REQUIRED:-YES}"
 {{- if and (eq .chezmoi.os "linux") (contains "microsoft" (.chezmoi.kernel | toString)) }}
 
 ###### SSH Agent Bridge (WSL) ############################################################################################
