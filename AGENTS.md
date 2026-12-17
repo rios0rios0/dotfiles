@@ -131,6 +131,8 @@ that way:
 | `aifiles-sync` | the aisync hook: the first sync's backup, pull only, the unchanged no-op, failures only warning, both platforms, Termux building aisync, another key kept |
 | `export-keys` | the age keys fetched before every apply on Linux: the match, the fetch, failures only warning, the WSL-only backup keys, aisync's, a replaced backup or aisync key kept, no chezmoi key |
 | `no-ciphertext` | no ciphertext in the repository: no tracked path named as ciphertext, no tracked file that starts with age's header or holds its armored form, every recipient in `age-keys.yaml` post-quantum; each check against scratch repositories that break it first |
+| `age-pqc-required` | every device refusing classic age keys: `~/.zshenv`'s `AGE_PQC_REQUIRED=YES` on Linux and Android (exported, an inherited value kept), each systemd unit whose script runs age, found from its `ExecStart`, setting the same, and age itself under that value: a classic recipient and a classic file refused, a post-quantum round trip, a kept classic key beside it harmless, `ALLOW_ONLY_DECRYPT` opening a classic file and still refusing to encrypt to one |
+| `age-pqc-required-windows` | the user's `AGE_PQC_REQUIRED` on Windows: set to `YES` when missing, empty, `yes` or weaker, with the value it replaces named, left alone when `YES`, each failure only warning (needs pwsh) |
 | `op-wrapper` | how chezmoi reaches op: the WSL wrapper's retry, a terminal's op untouched, each platform's config, no account list on Windows |
 | `install-fonts-windows` | the Windows fonts, per user: what is missing, what is installed, a failed download (needs pwsh) |
 | `powershell-profile-windows` | PowerShell 7's profile from Windows Terminal: its command line, Oh My Posh's init and scope, no Oh My Posh, Win32-OpenSSH first on the session's PATH, once, and only where it is installed (needs pwsh) |
@@ -145,7 +147,9 @@ that way:
 
 The seven tests that make age keys (`aifiles-sync`, `export-keys`, `omniroute-backup`,
 `omniroute-restore`, `secrets-backup`, `secrets-restore` and `secrets-sync`) run every case with
-post-quantum keys and again with classic ones, through `lib-age-keys.sh` (see "Age Keys", 5).
+post-quantum keys and again with classic ones, through `lib-age-keys.sh` (see "Age Keys", 5): the
+post-quantum run under `AGE_PQC_REQUIRED=YES`, as every device runs, and the classic one under
+`ALLOW_INSECURE`, whatever the shell that started them exports.
 
 ## The CI Pipeline (Linear Stages)
 
@@ -498,7 +502,7 @@ All scripts and templates use a standardized `[prefix]` logging format to stderr
 | PowerShell (`.ps1`) | `Write-Host "[prefix] message"` |
 | Modify-templates (JSON `modify_*`) | `warnf "[prefix] message"`, only when the file actually changes |
 
-Existing prefixes: `gitconfig`, `ssh-config`, `allowed-signers`, `authorized-keys`, `docker-config`, `wakatime`, `npmrc`, `aws`, `azure`, `android-ssh-keys`, `android-pem-keys`, `linux-gpg-keys`, `windows-ssh-keys`, `windows-pem-keys`, `wrapper`, `op-wrapper`, `gh-wrapper`, `acli-wrapper`, `golangci-lint-wrapper`, `claude-wrapper`, `export-key`, `clone-tools`, `configure-deps`, `ssh-known-hosts`, `copy-appdata`, `termux-config`, `fonts`, `kube-config`, `mcp-servers`, `claude-trust`, `claude-settings`, `claude-code-patch`, `ggshield-auth`, `ggshield-hook`, `jetbrains-themes`, `acli`, `send`, `credentials`, `workspaces`, `dev-toolkit`, `aws-cli`, `azure-cli`, `golangci-lint`, `sync-repo`, `install-deps`, `remove-deps`, `tmp-modcache`, `sentry-setup`, `claude-exec-shim`, `musl-loader`, `clipshot`, `ssh-agent-bridge`, `rustdesk`, `chezmoi-config`, `ollama`, `tailscale`, `chrome`, `claude-lsp`, `wsl-systemd`, `omniroute-backup`, `omniroute-restore`, `omniroute-stack`, `top-size`, `ocode`, `rebuild-ocode`, `wslconfig`, `aifiles`, `atuin`, `docker-settings`, `secrets-backup`, `secrets-restore`, `secrets-sync`, `home-agents`, `wsl-move`, `git-identities`, `armoury-crate`, `powerpanel`, `pwsh-path`, `openssh`, `openssh-link`, `item-names`
+Existing prefixes: `gitconfig`, `ssh-config`, `allowed-signers`, `authorized-keys`, `docker-config`, `wakatime`, `npmrc`, `aws`, `azure`, `android-ssh-keys`, `android-pem-keys`, `linux-gpg-keys`, `windows-ssh-keys`, `windows-pem-keys`, `wrapper`, `op-wrapper`, `gh-wrapper`, `acli-wrapper`, `golangci-lint-wrapper`, `claude-wrapper`, `export-key`, `clone-tools`, `configure-deps`, `ssh-known-hosts`, `copy-appdata`, `termux-config`, `fonts`, `kube-config`, `mcp-servers`, `claude-trust`, `claude-settings`, `claude-code-patch`, `ggshield-auth`, `ggshield-hook`, `jetbrains-themes`, `acli`, `send`, `credentials`, `workspaces`, `dev-toolkit`, `aws-cli`, `azure-cli`, `golangci-lint`, `sync-repo`, `install-deps`, `remove-deps`, `tmp-modcache`, `sentry-setup`, `claude-exec-shim`, `musl-loader`, `clipshot`, `ssh-agent-bridge`, `rustdesk`, `chezmoi-config`, `ollama`, `tailscale`, `chrome`, `claude-lsp`, `wsl-systemd`, `omniroute-backup`, `omniroute-restore`, `omniroute-stack`, `top-size`, `ocode`, `rebuild-ocode`, `wslconfig`, `aifiles`, `atuin`, `docker-settings`, `secrets-backup`, `secrets-restore`, `secrets-sync`, `home-agents`, `wsl-move`, `git-identities`, `armoury-crate`, `powerpanel`, `pwsh-path`, `openssh`, `openssh-link`, `item-names`, `age-pqc`
 
 ## Dependency Lifecycle (Removal Is Explicit)
 
@@ -2712,17 +2716,20 @@ Repository").
 | Home-secrets backups | `~/.ssh/secrets-backup-key` | `secrets-backup-pq.age` | post-quantum | WSL alone, where `secrets-backup` and `secrets-sync` run (see "Home-Secrets Backups" and "Home-Secrets Sync") |
 
 None is the SSH key that signs commits. The backup keys moved to post-quantum ones on 2026-12-15,
-each replacing a classic key whose item stays in 1Password, `replaced` in `age-keys.yaml`, for the
-archives written before. aisync's moved the same day, from the classic `aisync.age`, when
-`aisync key rekey` re-encrypted aifiles to it: aisync `2.2.0` is the first release that reads a
-post-quantum key, which is why the aisync hook holds every device at it (see "AI Rules Sync", 9).
-The classic key still opens only aifiles' history from before.
+each replacing a classic key, `replaced` in `age-keys.yaml`. aisync's moved the same day, from the
+classic `aisync.age`, when `aisync key rekey` re-encrypted aifiles to it: aisync `2.2.0` is the
+first release that reads a post-quantum key, which is why the aisync hook holds every device at it
+(see "AI Rules Sync", 9). On 2026-12-17, once the backups written since were post-quantum, the
+archives written to the classic backup keys were deleted, on the machines and in the personal
+OneDrive, and the three classic items were archived in 1Password, whose Archive keeps them. Every
+device refuses classic keys since (7).
 
 The chezmoi key is retired. It decrypted the files the repository held encrypted -- as the SSH key
 that signs commits until 2026-10-27, then the classic `chezmoi.age`, and from 2026-12-15
-`chezmoi-pq.age` -- until the repository stopped holding them the same day. Its items stay in 1Password
-until every credential the history's copies held is rotated, since each opens the copies from its
-time, and no machine keeps the key file (see "No Ciphertext in the Repository").
+`chezmoi-pq.age` -- until the repository stopped holding them the same day, and no machine keeps the
+key file (see "No Ciphertext in the Repository"). The classic `chezmoi.age` was archived in
+1Password on 2026-12-17, once the copies it opened had been read for the credentials still to
+rotate; `chezmoi-pq.age` stays.
 
 **Keep these:**
 
@@ -2753,9 +2760,11 @@ time, and no machine keeps the key file (see "No Ciphertext in the Repository").
    (ML-KEM-768 + X25519: `age1pq1` recipients of about 1,960 characters, `AGE-SECRET-KEY-PQ-1`
    identities). Since `1.4.0` (2026-12-01; Kali rolling, Termux and winget carry it),
    `age-keygen` makes them by default, and `age` warns on every use of a classic X25519 key,
-   such as the ones a rotation kept. The export script, the aisync hook and `secrets-sync`'s MAC
-   key therefore read either kind, and every test that makes age keys runs once with each
-   (`.github/ci/scripts/lib-age-keys.sh`). On CI that means age `1.4.0`, pinned in
+   unless told to refuse it, as every device tells it (7). The export script, the aisync hook and
+   `secrets-sync`'s MAC key read either kind, and every test that makes age keys runs once with
+   each (`.github/ci/scripts/lib-age-keys.sh`): the post-quantum run under `AGE_PQC_REQUIRED=YES`,
+   as every device runs, and the classic one under `ALLOW_INSECURE`, so that neither depends on the
+   shell that started it. On CI that means age `1.4.0`, pinned in
    `validate.yaml`, because Ubuntu 24.04's `1.1.1` makes no post-quantum keys. A machine whose
    age predates `1.3.0` skips the post-quantum run, and CI fails it. The recipients in
    `age-keys.yaml` are post-quantum only: `make test ONLY=no-ciphertext` fails a classic one.
@@ -2763,8 +2772,27 @@ time, and no machine keeps the key file (see "No Ciphertext in the Repository").
    `age -d` the key and each `<key>.old-*` beside it that holds an age secret key -- age gives up on
    an identity file it cannot read -- so an archive written before a rotation opens on a machine
    that kept the old key; on any other, the failure names the old item and where to save it.
+   age refuses classic files, never classic identities, so a classic key kept that way keeps no
+   post-quantum archive from opening, and the archive it wrote opens only on purpose, with
+   `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT` in front of the restore (7), which the failure says too.
    `secrets-sync` uses the current key alone, and republishes every snapshot when it changes (see
    "Home-Secrets Sync", 10).
+7. **Every device refuses classic age keys.** age `1.4.0` refuses every key that is not
+   post-quantum when `AGE_PQC_REQUIRED` is `YES`: it encrypts to no classic recipient (an X25519
+   `age1` one, an SSH key) and decrypts no file encrypted to one. With the variable unset it does
+   both and only warns. No one place reaches every program that runs age, so three set it:
+
+   | Where | How |
+   |-------|-----|
+   | Every zsh on Linux, WSL and Android | `dot_zshenv.tmpl` exports `YES` unless the shell inherited a value, which stays |
+   | The systemd user units that run age: `omniroute-backup`, `secrets-backup` and `secrets-sync` | `Environment=AGE_PQC_REQUIRED=YES`, since a unit reads no `~/.zshenv`; their setup scripts reload systemd when a unit changes |
+   | Windows | `run_after_windows-007-require-post-quantum-age.ps1` sets the user's variable on every apply when it is not `YES`, compared case-sensitively -- age takes no other spelling, and fails every command on any other value -- and tells the running programs, as the PowerShell PATH script does |
+
+   Only the `age` command reads the variable: neither `age-keygen` nor the age library, which aisync
+   uses, does. To open a file written to a classic key on purpose, with that key, run
+   `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT age -d -i <classic key> <file>` (on Windows, set
+   `$env:AGE_PQC_REQUIRED = "ALLOW_ONLY_DECRYPT"` in that session first), which goes on refusing to
+   encrypt to one.
 
 **Rotating a key:** create the new item the same way (`age-keygen`, then `op item create` from a
 JSON template on stdin, so the private key never reaches an argument list), and put its reference
@@ -2792,7 +2820,10 @@ Moving a key to a post-quantum one needs four more things:
 
 `make test ONLY=export-keys` covers the Linux script against a stubbed `op.exe`, with either kind of
 key; `make test ONLY=omniroute-restore` and `make test ONLY=secrets-restore` cover 6, and
-`make test ONLY=secrets-sync` the republishing.
+`make test ONLY=secrets-sync` the republishing. `make test ONLY=age-pqc-required` covers 7 on Linux
+and Android and age's own behaviour under it, and finds the units from their `ExecStart` lines, so
+a new unit that runs age without the line fails; `make test ONLY=age-pqc-required-windows` covers
+Windows.
 
 <!-- chlog:start -->
 ## Changelog (chlog) — MANDATORY

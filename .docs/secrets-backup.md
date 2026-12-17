@@ -77,8 +77,10 @@ before writing the new one, and `secrets-restore` tries every such key, so the a
 the rotation still restore. On a machine without the old key, a restore that no key opens names the
 `replaced` item: save its `private key` field as `~/.ssh/secrets-backup-key.old-<any name>`, mode
 600. Re-encrypting the archives worth keeping (`age -d -i <old> | age -e -a -r <new>`) frees them
-from the old key altogether. The sync republishes its snapshots with the new key by itself
-(`.docs/secrets-sync.md`).
+from the old key altogether. An old key that is classic opens its archives only on purpose, since
+every device refuses classic keys: put `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT` in front of
+`secrets-restore`, or of that `age -d` (see "Age Keys", 7, in AGENTS.md). The sync republishes its
+snapshots with the new key by itself (`.docs/secrets-sync.md`).
 
 ## Settings
 

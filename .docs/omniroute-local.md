@@ -235,6 +235,9 @@ restores the gateway on its own, and copies it off the machine:
   `~/.ssh/omniroute-backup-key.old-<UTC time>`, and `omniroute-restore` tries every such key, so
   the archives written before it still restore; on a machine without the old key, save the
   `replaced` item's `private key` field as `~/.ssh/omniroute-backup-key.old-<any name>`, mode 600.
+  An old key that is classic opens its archives only on purpose, since every device refuses
+  classic keys: put `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT` in front of `omniroute-restore` (see "Age
+  Keys", 7, in `AGENTS.md`).
   A systemd user timer
   (`omniroute-backup.timer`, enabled by `chezmoi apply` on WSL) runs it daily at 03:30, or at the
   next boot when 03:30 was missed; run `omniroute-backup` by hand after any doubt.
