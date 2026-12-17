@@ -14,9 +14,23 @@
 # chezmoi passes nothing.
 
 param(
-    [string]$UserFontsFolder = $(if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA "Microsoft\Windows\Fonts" }),
-    [string]$SystemFontsFolder = $(if ($env:WINDIR) { Join-Path $env:WINDIR "Fonts" })
+    [string]$UserFontsFolder = $(if ($env:LOCALAPPDATA) { [System.IO.Path]::Combine($env:LOCALAPPDATA, "Microsoft", "Windows", "Fonts") }),
+    [string]$SystemFontsFolder = $(if ($env:WINDIR) { [System.IO.Path]::Combine($env:WINDIR, "Fonts") })
 )
+
+# Windows PowerShell's own module path, before any other command: started by a program that
+# PowerShell 7 started, such as chezmoi run from a PowerShell 7 prompt, it inherits PowerShell 7's,
+# and Get-FileHash, Expand-Archive, Get-Acl and Get-AuthenticodeSignature fail. See "Windows
+# PowerShell's Module Path" in AGENTS.md.
+if ($PSVersionTable.PSEdition -eq "Desktop") {
+    $env:PSModulePath = (@(
+        [System.IO.Path]::Combine([Environment]::GetFolderPath("MyDocuments"), "WindowsPowerShell", "Modules")
+        [Environment]::GetEnvironmentVariable("PSModulePath", "User")
+        [System.IO.Path]::Combine($env:ProgramFiles, "WindowsPowerShell", "Modules")
+        [Environment]::GetEnvironmentVariable("PSModulePath", "Machine")
+        [System.IO.Path]::Combine($PSHOME, "Modules")
+    ) | Where-Object { $_ }) -join ";"
+}
 
 $prefix = "fonts"
 $fontsKey = "HKCU:\Software\Microsoft\Windows NT\CurrentVersion\Fonts"
