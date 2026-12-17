@@ -4,20 +4,17 @@ set -euo pipefail
 # Checks that every PowerShell script chezmoi runs sets Windows PowerShell's own module path before
 # anything else runs (see "Windows PowerShell's Module Path" in AGENTS.md). Windows PowerShell 5.1
 # started by a program that PowerShell 7 started -- chezmoi run from a PowerShell 7 prompt, which
-# runs scripts with Windows PowerShell unless PowerShell 7's installer put pwsh.exe on PATH --
-# inherits PowerShell 7's PSModulePath, loads PowerShell 7's copies of its own modules, and
-# Get-FileHash, Expand-Archive, Get-Acl and Get-AuthenticodeSignature fail: the OpenSSH install
-# stopped an apply there. CI runs no Windows PowerShell, so this reads the scripts. Each holds the
-# block below byte for byte, and nothing that runs comes before it: only blank lines, comments,
-# chezmoi template actions that print nothing, each alone on its line, and a param() block whose
-# defaults call no command, in any case, since PowerShell evaluates those before the script's first
-# line (an alias there is left to PSScriptAnalyzer's PSAvoidUsingCmdletAliases, in make lint). The
-# scripts are found by their names, run_*.ps1 and run_*.ps1.tmpl anywhere in the repository, so a
-# new one cannot be missed, and finding none fails.
-#
-# The run_once_ scripts that predate the block are the exception, pinned below by digest: adding
-# it would run each of them again on every Windows device. One that changes runs again anyway, so
-# from then on it needs the block, and once it holds it, its entry here goes.
+# runs scripts with Windows PowerShell unless a pwsh.exe that is a file is on PATH, where the
+# Microsoft Store's build puts an alias -- inherits PowerShell 7's PSModulePath, loads PowerShell
+# 7's copies of its own modules, and Get-FileHash, Expand-Archive, Get-Acl and
+# Get-AuthenticodeSignature fail: the OpenSSH install stopped an apply there. CI runs no Windows
+# PowerShell, so this reads the scripts. Each holds the block below byte for byte, run_once_ scripts
+# too, since one that only warns about a failed step never runs again, and nothing that runs comes
+# before it: only blank lines, comments, chezmoi template actions that print nothing, each alone on
+# its line, and a param() block whose defaults call no command, in any case, since PowerShell
+# evaluates those before the script's first line (an alias there is left to PSScriptAnalyzer's
+# PSAvoidUsingCmdletAliases, in make lint). The scripts are found by their names, run_*.ps1 and
+# run_*.ps1.tmpl anywhere in the repository, so a new one cannot be missed, and finding none fails.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 EXIT_CODE=0
@@ -30,15 +27,6 @@ fail() {
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-
-# The run_once_ scripts that predate the block, each with the SHA-256 of its source (carriage
-# returns dropped, so a CRLF checkout reads the same): the dependency installer, the WSL setup that
-# asks about moving WSL's disks, and the known-hosts scan.
-declare -A PREDATES_BLOCK=(
-    [run_once_after_windows-001-create-ssh-known-hosts.ps1]=540de7336e1a9318af375c0c6ffef9949938f4ba57ace42c4f4ec9bd5e507b2d
-    [run_once_before_windows-001-install-dependencies.ps1.tmpl]=3e771d84242afd542d131d9a8f337c13f4c67c6775df0d8279c9013423351e8e
-    [run_once_before_windows-002-configure-dependencies.ps1]=35ef0b45df4c817b6b483ceeb0495af5ae24f6670b0d0755d1dc62dd1017185a
-)
 
 # The block every script holds.
 BLOCK="$TMP/block.ps1"
@@ -60,9 +48,9 @@ EOF
 BLOCK_LINES="$(wc -l <"$BLOCK")"
 BLOCK_FIRST="$(head -n 1 "$BLOCK")"
 
-# module_path_problem <script>: prints why the script does not set the module path before anything
-# else runs, or nothing when it does.
-module_path_problem() {
+# script_problem <script>: prints why the script does not set the module path before anything else
+# runs, or nothing when it does.
+script_problem() {
     local script="$1" start
     start="$(grep -n -x -F -- "$BLOCK_FIRST" "$script" | head -n 1 | cut -d: -f1)"
     if [[ -z "$start" ]]; then
@@ -103,29 +91,10 @@ module_path_problem() {
     '
 }
 
-# script_problem <script> [pinned digest]: prints why the script breaks the rule, or nothing. A
-# script with a pinned digest predates the block: unchanged, it needs none.
-script_problem() {
-    local script="$1" pinned="${2:-}" problem
-    problem="$(module_path_problem "$script")"
-    if [[ -z "$pinned" ]]; then
-        printf '%s' "$problem"
-        return 0
-    fi
-    if [[ "$(tr -d '\r' <"$script" | sha256sum | cut -d' ' -f1)" == "$pinned" ]]; then
-        return 0
-    fi
-    if [[ -z "$problem" ]]; then
-        echo "holds the block now: take its entry out of PREDATES_BLOCK"
-    else
-        echo "changed since its digest was pinned, so it runs again on every device and needs the block, but $problem"
-    fi
-}
-
-# expect_problem <description> <script> <expected problem, empty for none> [pinned digest]
+# expect_problem <description> <script> <expected problem, empty for none>
 expect_problem() {
     local problem
-    problem="$(script_problem "$2" "${4:-}")"
+    problem="$(script_problem "$2")"
     if [[ "$problem" == "$3"* && ( -n "$3" || -z "$problem" ) ]]; then
         pass "$1"
     else
@@ -241,43 +210,15 @@ sed 's/"Desktop"/"Core"/' "$BLOCK" >"$fixtures/changed-block.ps1"
 expect_problem "a block that differs" "$fixtures/changed-block.ps1" \
     "holds a module-path block that differs from the one every script holds"
 
-# given a run_once_ script that predates the block, unchanged, in an LF and a CRLF checkout
-# when script_problem reads it with its pinned digest / then it needs no block
-printf '# known hosts\nNew-Item x -Type File\n' >"$fixtures/run_once_pinned.ps1"
-pinned="$(sha256sum <"$fixtures/run_once_pinned.ps1" | cut -d' ' -f1)"
-sed 's/$/\r/' "$fixtures/run_once_pinned.ps1" >"$fixtures/run_once_pinned_crlf.ps1"
-expect_problem "an unchanged script that predates the block" "$fixtures/run_once_pinned.ps1" "" "$pinned"
-expect_problem "the same script from a CRLF checkout" "$fixtures/run_once_pinned_crlf.ps1" "" "$pinned"
-
-# given that script changed without the block, and changed with it
-# when script_problem reads each with the old digest / then the first needs the block, and the
-# second's entry has to go
-printf '# known hosts\nNew-Item y -Type File\n' >"$fixtures/run_once_changed.ps1"
-expect_problem "a changed script that predates the block and still lacks it" "$fixtures/run_once_changed.ps1" \
-    "changed since its digest was pinned, so it runs again on every device and needs the block, but holds no module-path block" \
-    "$pinned"
-{
-    cat "$BLOCK"
-    printf '\nNew-Item y -Type File\n'
-} >"$fixtures/run_once_guarded.ps1"
-expect_problem "a script that predates the block and holds it now" "$fixtures/run_once_guarded.ps1" \
-    "holds the block now: take its entry out of PREDATES_BLOCK" "$pinned"
-
 # given every PowerShell script in the repository
-# when script_problem reads each / then each sets the module path before anything runs, or
-# predates the block unchanged
+# when script_problem reads each / then each sets the module path before anything runs
 found=0
-pinned_found=0
 while IFS= read -r -d '' script; do
     found=$((found + 1))
     name="${script#"$REPO_ROOT"/}"
-    pinned="${PREDATES_BLOCK[$(basename "$script")]:-}"
-    [[ -z "$pinned" ]] || pinned_found=$((pinned_found + 1))
-    problem="$(script_problem "$script" "$pinned")"
+    problem="$(script_problem "$script")"
     if [[ -n "$problem" ]]; then
         fail "$name $problem"
-    elif [[ -n "$pinned" ]]; then
-        pass "$name predates the block and is unchanged, so no device runs it again for it"
     else
         pass "$name sets Windows PowerShell's module path before anything runs"
     fi
@@ -287,11 +228,6 @@ if [[ "$found" -gt 0 ]]; then
     pass "found $found PowerShell scripts"
 else
     fail "found no PowerShell script, so this checked nothing"
-fi
-if [[ "$pinned_found" -eq "${#PREDATES_BLOCK[@]}" ]]; then
-    pass "every script PREDATES_BLOCK names exists"
-else
-    fail "PREDATES_BLOCK names ${#PREDATES_BLOCK[@]} scripts, of which $pinned_found exist: take out the entries of the ones that are gone"
 fi
 
 exit "$EXIT_CODE"
