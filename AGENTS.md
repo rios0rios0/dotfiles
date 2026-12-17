@@ -2322,18 +2322,21 @@ forms and in a clone, through a stand-in for ssh.
 
 Every PowerShell script chezmoi runs on Windows starts, after its `param()` block, by giving Windows
 PowerShell 5.1 its own module path, but for three `run_once_` scripts from before the block (see the
-last rule). chezmoi 2.69.4 and later run a `.ps1` script with PowerShell 7 when `pwsh` is on `PATH`,
-and with Windows PowerShell without it, as on a fresh machine; chezmoi before 2.69.4 always runs it
-with Windows PowerShell. Started from a PowerShell 7 prompt, such a chezmoi hands the Windows
-PowerShell it starts PowerShell 7's `PSModulePath`, which lists PowerShell 7's folders first, and
-Windows PowerShell then loads PowerShell 7's copies of its own modules:
-`Microsoft.PowerShell.Utility` without `Get-FileHash` and `New-TemporaryFile`,
-`Microsoft.PowerShell.Security` not at all (`Get-Acl`, `Set-Acl`, `Get-AuthenticodeSignature`), and
-an `Expand-Archive` that calls a .NET method Windows PowerShell does not have. PowerShell 7 resets
-the variable when it starts `powershell.exe` itself, never when another program stands between them.
-In December 2026, `chezmoi update` from a PowerShell 7 prompt on a machine with an older chezmoi
-stopped at the OpenSSH install with `The term 'Get-FileHash' is not recognized as the name of a
-cmdlet`, and nothing after it ran.
+last rule). chezmoi runs a `.ps1` script with Windows PowerShell unless it finds PowerShell 7 on
+`PATH`: chezmoi before 2.69.4 never looks, and 2.69.4 and later accept only a `pwsh.exe` that is a
+file, as PowerShell 7's installer puts in `C:\Program Files\PowerShell\7`. The Microsoft Store's
+PowerShell 7 puts an app execution alias on `PATH` instead, which Go reports as an irregular file,
+so on a machine with only that build every chezmoi runs every script with Windows PowerShell.
+Started from a PowerShell 7 prompt, chezmoi hands the Windows PowerShell it starts PowerShell 7's
+`PSModulePath`, which lists PowerShell 7's folders first, and Windows PowerShell then loads
+PowerShell 7's copies of its own modules: `Microsoft.PowerShell.Utility` without `Get-FileHash` and
+`New-TemporaryFile`, `Microsoft.PowerShell.Security` not at all (`Get-Acl`, `Set-Acl`,
+`Get-AuthenticodeSignature`), and an `Expand-Archive` that calls a .NET method Windows PowerShell
+does not have. PowerShell 7 resets the variable when it starts `powershell.exe` itself, never when
+another program stands between them. In December 2026, `chezmoi update` from a PowerShell 7 prompt
+on a machine with only the Store's PowerShell 7 stopped at the OpenSSH install with `The term
+'Get-FileHash' is not recognized as the name of a cmdlet`, and nothing after it ran, before and
+after its chezmoi was upgraded to 2.75.0.
 
 | Rule | Why |
 |------|-----|
@@ -2345,14 +2348,16 @@ cmdlet`, and nothing after it ran.
 | The same block, byte for byte, in every other script | `make test ONLY=windows-module-path` finds every `run_*.ps1` and `run_*.ps1.tmpl` script by its name and fails one without the block or with anything that runs before it: code, a template action other than a comment, an assignment, `if`, `else`, `end`, `range` or `warnf`, or one that shares its line, and a command in a `param()` default, in any case. An alias there is PSScriptAnalyzer's `PSAvoidUsingCmdletAliases` to catch, in `make lint` |
 | The dependency installer, the WSL setup and the known-hosts scan, `run_once_` scripts from before the block, go without it until they change | Adding it would run each of them again on every Windows device: the whole dependency check, the question about moving WSL's disks, and the scan, which empties `~\.ssh\known_hosts` before it scans the git hosts again. `PREDATES_BLOCK` in the test pins each one's digest: a change runs the script again anyway, so the block goes in with it, and its entry comes out |
 
-Measured on Windows 11 with Windows PowerShell 5.1.26100 and PowerShell 7.7.1 from the Microsoft
-Store, with a script calling `Get-FileHash`, `New-TemporaryFile`, `Compress-Archive`,
-`Expand-Archive`, `Get-AuthenticodeSignature`, `Get-Acl` and `Set-Acl`. Run by chezmoi 2.69.3 from
-PowerShell 7, each of them failed without the block and passed with it; run by chezmoi 2.69.3 from
-Windows PowerShell, they passed either way, and chezmoi 2.74.2 from PowerShell 7 ran the script in
-PowerShell 7, where the block does nothing. Upgrading chezmoi (`winget upgrade twpayne.chezmoi`)
-avoids the failure as well, since the scripts then run in PowerShell 7; the block keeps an older
-chezmoi working.
+Measured on Windows 11 with Windows PowerShell 5.1.26100 and PowerShell 7.7.1, with a script calling
+`Get-FileHash`, `New-TemporaryFile`, `Compress-Archive`, `Expand-Archive`,
+`Get-AuthenticodeSignature`, `Get-Acl` and `Set-Acl`. Run by chezmoi 2.69.3 from PowerShell 7, each
+of them failed without the block and passed with it; run by chezmoi 2.69.3 from Windows PowerShell,
+they passed either way. With only the Store build's aliases on `PATH`, in `WindowsApps` or its
+package's folder there, chezmoi 2.74.2's `dump-config` picks `powershell` for `.ps1` scripts, and
+`pwsh` once `C:\Program Files\PowerShell\7` is there too; 2.75.0 checks `PATH` with the same code.
+Where it picks `pwsh`, the block does nothing. Without the block, an apply started from Windows
+PowerShell (`powershell -NoProfile -Command "chezmoi apply"`) works too, since PowerShell 7 resets
+the variable for the `powershell.exe` it starts.
 
 ## Windows Package Detection (winget list, Not export)
 

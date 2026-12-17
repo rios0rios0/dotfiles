@@ -3,9 +3,10 @@ set -euo pipefail
 
 # Checks that every PowerShell script chezmoi runs sets Windows PowerShell's own module path before
 # anything else runs (see "Windows PowerShell's Module Path" in AGENTS.md). Windows PowerShell 5.1
-# started by a program that PowerShell 7 started -- chezmoi before 2.69.4, run from a PowerShell 7
-# prompt -- inherits PowerShell 7's PSModulePath, loads PowerShell 7's copies of its own modules,
-# and Get-FileHash, Expand-Archive, Get-Acl and Get-AuthenticodeSignature fail: the OpenSSH install
+# started by a program that PowerShell 7 started -- chezmoi run from a PowerShell 7 prompt, which
+# runs scripts with Windows PowerShell unless PowerShell 7's installer put pwsh.exe on PATH --
+# inherits PowerShell 7's PSModulePath, loads PowerShell 7's copies of its own modules, and
+# Get-FileHash, Expand-Archive, Get-Acl and Get-AuthenticodeSignature fail: the OpenSSH install
 # stopped an apply there. CI runs no Windows PowerShell, so this reads the scripts. Each holds the
 # block below byte for byte, and nothing that runs comes before it: only blank lines, comments,
 # chezmoi template actions that print nothing, each alone on its line, and a param() block whose
@@ -43,9 +44,9 @@ declare -A PREDATES_BLOCK=(
 BLOCK="$TMP/block.ps1"
 cat >"$BLOCK" <<'EOF'
 # Windows PowerShell's own module path, before any other command: started by a program that
-# PowerShell 7 started (chezmoi before 2.69.4 run from a PowerShell 7 prompt), it inherits
-# PowerShell 7's, and Get-FileHash, Expand-Archive, Get-Acl and Get-AuthenticodeSignature fail. See
-# "Windows PowerShell's Module Path" in AGENTS.md.
+# PowerShell 7 started, such as chezmoi run from a PowerShell 7 prompt, it inherits PowerShell 7's,
+# and Get-FileHash, Expand-Archive, Get-Acl and Get-AuthenticodeSignature fail. See "Windows
+# PowerShell's Module Path" in AGENTS.md.
 if ($PSVersionTable.PSEdition -eq "Desktop") {
     $env:PSModulePath = (@(
         [System.IO.Path]::Combine([Environment]::GetFolderPath("MyDocuments"), "WindowsPowerShell", "Modules")

@@ -24,9 +24,9 @@
 {{- $singleQuotes := `['\x{2018}-\x{201B}]` -}}
 {{- if $pems -}}
 # Windows PowerShell's own module path, before any other command: started by a program that
-# PowerShell 7 started (chezmoi before 2.69.4 run from a PowerShell 7 prompt), it inherits
-# PowerShell 7's, and Get-FileHash, Expand-Archive, Get-Acl and Get-AuthenticodeSignature fail. See
-# "Windows PowerShell's Module Path" in AGENTS.md.
+# PowerShell 7 started, such as chezmoi run from a PowerShell 7 prompt, it inherits PowerShell 7's,
+# and Get-FileHash, Expand-Archive, Get-Acl and Get-AuthenticodeSignature fail. See "Windows
+# PowerShell's Module Path" in AGENTS.md.
 if ($PSVersionTable.PSEdition -eq "Desktop") {
     $env:PSModulePath = (@(
         [System.IO.Path]::Combine([Environment]::GetFolderPath("MyDocuments"), "WindowsPowerShell", "Modules")
