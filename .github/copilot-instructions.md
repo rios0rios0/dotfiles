@@ -166,7 +166,7 @@ On Android the tool wrappers **must** be `run_once_before` scripts (not chezmoi-
 
 #### Post-Apply Scripts (`run_once_after_*` and `run_after_*`)
 - `run_once_after_linux-002-clone-pentesting-tools.sh` — clones pentesting tools (VHostScan, dirsearch, StegCracker, stegbrute) to `~/Development/Tools/`
-- `run_once_after_windows-001-create-ssh-known-hosts.ps1` — pre-populates `~/.ssh/known_hosts` for GitHub, GitLab, Azure DevOps, Bitbucket (avoids SSH freeze in WSL)
+- `run_once_after_windows-001-create-ssh-known-hosts.ps1` — adds the keys `~/.ssh/known_hosts` lacks for GitHub, GitLab, Azure DevOps, Bitbucket and their port-443 endpoints, keeping every other host's (avoids the SSH freeze in WSL, whose `ssh.exe` reads the same file)
 - `run_after_linux-002-import-gpg-keys.sh.tmpl` — imports GPG keys from 1Password (device note, `gpg:` entries): each key and its password in quoted here-documents, saved to a folder `mktemp -d` makes and an `EXIT` trap removes, the password read by `gpg --pinentry-mode loopback --passphrase-fd 3` on a file descriptor, never from its command line; nothing is named after a title
 - `run_after_linux-004-install-ggshield-hook.sh` — (re)generates the ggshield global pre-commit hook script; idempotent
 - `run_after_linux-005-install-jetbrains-themes.sh` — fans staged JetBrains themes into detected IDE config directories

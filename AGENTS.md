@@ -137,9 +137,10 @@ that way:
 | `install-fonts-windows` | the Windows fonts, per user: what is missing, what is installed, a failed download (needs pwsh) |
 | `powershell-profile-windows` | PowerShell 7's profile from Windows Terminal: its command line, Oh My Posh's init and scope, no Oh My Posh, Win32-OpenSSH first on the session's PATH, once, and only where it is installed (needs pwsh) |
 | `powershell-path-windows` | PowerShell 7's folder on the user's PATH: nothing written while a PATH folder holds `pwsh.exe` (the Store build's alias too), the installer's folder (stable before preview, newest first) or Program Files', the user's entries, variables and kind kept, a `REG_SZ` PATH left unexpanded, each failure only warning (needs pwsh) |
-| `windows-module-path` | Windows PowerShell's own module path, set first by every PowerShell script: the same block byte for byte in each `run_*.ps1` and `run_*.ps1.tmpl` script, found by its name, with nothing before it that runs (code, a template action that prints or shares its line, a command in a `param()` default in any case); the `run_once_` scripts from before it pinned by digest, a changed one needing it; and the check itself against scripts that break each rule |
+| `windows-module-path` | Windows PowerShell's own module path, set first by every PowerShell script: the same block byte for byte in each `run_*.ps1` and `run_*.ps1.tmpl` script, found by its name, with nothing before it that runs (code, a template action that prints or shares its line, a command in a `param()` default in any case), `run_once_` scripts included; and the check itself against scripts that break each rule |
 | `openssh` | post-quantum SSH: the `KexAlgorithms` removal list on the GitHub, GitLab and Bitbucket hosts and on no Azure DevOps or PEM host, what the system `ssh -G` keeps of it, the client git runs on each platform (a user folder with a space and an apostrophe through real git), the installer's state line, and WSL's links against stubbed `cmd.exe` and `wslpath`, which chezmoi neither manages nor removes |
 | `install-openssh-windows` | the Win32-OpenSSH install: the pinned ZIP and the signatures checked first, an install with the pinned `ssh.exe` left alone, the whole-folder swap, an install in use left whole, the rollback, each failure leaving nothing behind and stopping the apply, nothing of the ZIP's run and no service touched (needs pwsh) |
+| `ssh-known-hosts-windows` | the git hosts' keys added to `~\.ssh\known_hosts` on Windows, which WSL's `ssh.exe` reads and writes too: a file that holds keys left byte for byte, CRLF and all, a missing folder and file created, the five git hosts and three port-443 endpoints scanned with `accept-new` and public-key authentication off, a key ssh refused named with the `ssh-keygen -R` that removes it, nothing scanned when dot-sourced (needs pwsh) |
 | `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces, an SSH key and two PEM hosts with standard titles, one still of the old shape ending in `.PEM`, titled the new way and the old way, a PEM host whose title holds a single quote and a command substitution, an SSH key and a PEM host whose titles hold a `%` and whose keys hold what PowerShell would expand, and keys no writer saves (a `:` or a `/` in a name, an empty key, a key holding its here-document's end): the PEM header and each PEM host's `Host` on lines of their own, no host and a warning for a key no writer saves, no key with the extension twice, a `:` in its path or a `%` not written `%%`, both shapes naming the key files main named, what the system `ssh -G` reads of the file (each PEM host's hostname, user and key, a key path with a space whole) and the files OpenSSH opens, read from `ssh -v`; the Windows writers' `Save-KeyFile` lines, each a literal name without a `:` and a base64 key, and both writers in a sandbox home (under pwsh, which a workstation without it skips and CI fails): exactly the files OpenSSH opens, each the key and one LF newline byte for byte, a second run that writes and prints nothing, a changed key written again, a folder where a key goes refused with nothing left behind; both Android writers under bash in a sandbox home: the files OpenSSH opens and each SSH key's public key, private keys and PEM keys 600 and public keys 644 in a 700 `~/.ssh`, each the key and one newline, one message per file written, a second run that writes and prints nothing, a changed key written again, a key or `~/.ssh` opened or closed to others put right without a rewrite, a folder where a key goes refused with nothing left behind; no key in any output, no PEM writer at all for a note with no PEM key it can save; and every SSH and PEM key writer skipping, with a warning, a key whose file name would hold a `:` or a `/` |
 | `item-names` | how a device note names its items ("Item names"): the parser's reading of each line, the old shape's in any case; the file each title gives, never with its type; the names no key file may have, holding a `:`, a `/` or a `\`, a character no Windows file name may hold or a `${`, and a `%` and a `$` allowed; the warning about the old shape, once a line, from its script alone (a real apply in a sandbox), the new title it names keeping the item's files; every template that reads the note rendering the same bytes for the same items titled either way; and the Android SSH writer's file names, with no title in the GPG import |
 | `gpg-import` | the GPG import against a mock 1Password and a recording `gpg`: each key in a 600 file of a 700 `mktemp` folder and its password on file descriptor 3, both whole, a password holding quotes, `$`, a backtick, a backslash and a command substitution, never on `gpg`'s command line; no key or password outside the script's here-documents and no title in it; the folder gone afterwards, also when `gpg` fails, and `~/.gpg` left alone; nothing secret printed; an empty key, or one whose key or password holds its here-document's end, skipped with a warning, and no script for a note with no key to import |
@@ -2321,22 +2322,25 @@ forms and in a clone, through a stand-in for ssh.
 ## Windows PowerShell's Module Path (Every Windows Script)
 
 Every PowerShell script chezmoi runs on Windows starts, after its `param()` block, by giving Windows
-PowerShell 5.1 its own module path, but for three `run_once_` scripts from before the block (see the
-last rule). chezmoi runs a `.ps1` script with Windows PowerShell unless it finds PowerShell 7 on
-`PATH`: chezmoi before 2.69.4 never looks, and 2.69.4 and later accept only a `pwsh.exe` that is a
-file, as PowerShell 7's installer puts in `C:\Program Files\PowerShell\7`. The Microsoft Store's
-PowerShell 7 puts an app execution alias on `PATH` instead, which Go reports as an irregular file,
-so on a machine with only that build every chezmoi runs every script with Windows PowerShell.
-Started from a PowerShell 7 prompt, chezmoi hands the Windows PowerShell it starts PowerShell 7's
-`PSModulePath`, which lists PowerShell 7's folders first, and Windows PowerShell then loads
-PowerShell 7's copies of its own modules: `Microsoft.PowerShell.Utility` without `Get-FileHash` and
-`New-TemporaryFile`, `Microsoft.PowerShell.Security` not at all (`Get-Acl`, `Set-Acl`,
-`Get-AuthenticodeSignature`), and an `Expand-Archive` that calls a .NET method Windows PowerShell
-does not have. PowerShell 7 resets the variable when it starts `powershell.exe` itself, never when
-another program stands between them. In December 2026, `chezmoi update` from a PowerShell 7 prompt
-on a machine with only the Store's PowerShell 7 stopped at the OpenSSH install with `The term
-'Get-FileHash' is not recognized as the name of a cmdlet`, and nothing after it ran, before and
-after its chezmoi was upgraded to 2.75.0.
+PowerShell 5.1 its own module path. chezmoi runs a `.ps1` script with Windows PowerShell unless it
+finds PowerShell 7 on `PATH`: chezmoi before 2.69.4 never looks, and 2.69.4 and later accept only a
+`pwsh.exe` that is a file, as PowerShell 7's installer puts in `C:\Program Files\PowerShell\7`. The
+Microsoft Store's PowerShell 7 puts an app execution alias on `PATH` instead, which Go reports as an
+irregular file. PowerShell 7 puts a folder holding its `pwsh.exe` first on its own `PATH` when it
+starts, and everything it starts inherits it: the installer's build its own folder, so chezmoi run
+from a prompt of that build always finds a file, and the Store's build its package's alias folder,
+so chezmoi run from a prompt of that build runs every script with Windows PowerShell unless the
+installer's build is on `PATH` too. Started from a PowerShell 7 prompt, chezmoi hands the Windows
+PowerShell it starts PowerShell 7's `PSModulePath`, which lists PowerShell 7's folders first, and
+Windows PowerShell then loads PowerShell 7's copies of its own modules:
+`Microsoft.PowerShell.Utility` without `Get-FileHash` and `New-TemporaryFile`,
+`Microsoft.PowerShell.Security` not at all (`Get-Acl`, `Set-Acl`, `Get-AuthenticodeSignature`), and
+an `Expand-Archive` that calls a .NET method Windows PowerShell does not have. PowerShell 7 resets
+the variable when it starts `powershell.exe` itself, never when another program stands between them.
+In December 2026, `chezmoi update` from a prompt of the Store's build, on a machine whose `PATH`
+held no other PowerShell 7, stopped at the OpenSSH install with `The term 'Get-FileHash' is not
+recognized as the name of a cmdlet`, and nothing after it ran, before and after its chezmoi was
+upgraded to 2.75.0.
 
 | Rule | Why |
 |------|-----|
@@ -2346,7 +2350,7 @@ after its chezmoi was upgraded to 2.75.0.
 | Only under the `Desktop` edition | PowerShell 7 has its own path already, and the tests dot-source the scripts under it |
 | In a key writer, inside its `{{ if }}` | A device note that lists no key must still render an empty script, which chezmoi does not run |
 | The same block, byte for byte, in every other script | `make test ONLY=windows-module-path` finds every `run_*.ps1` and `run_*.ps1.tmpl` script by its name and fails one without the block or with anything that runs before it: code, a template action other than a comment, an assignment, `if`, `else`, `end`, `range` or `warnf`, or one that shares its line, and a command in a `param()` default, in any case. An alias there is PSScriptAnalyzer's `PSAvoidUsingCmdletAliases` to catch, in `make lint` |
-| The dependency installer, the WSL setup and the known-hosts scan, `run_once_` scripts from before the block, go without it until they change | Adding it would run each of them again on every Windows device: the whole dependency check, the question about moving WSL's disks, and the scan, which empties `~\.ssh\known_hosts` before it scans the git hosts again. `PREDATES_BLOCK` in the test pins each one's digest: a change runs the script again anyway, so the block goes in with it, and its entry comes out |
+| `run_once_` scripts too | A `run_once_` script that only warns about a failed step is recorded as done and never runs again: the dependency installer warns about each download that fails, so one the inherited path broke, RustDesk's or PowerPanel Business's, stayed missing for good. Adding the block to the installer, the WSL setup and the known-hosts scan made each run once more on every Windows device, which installed whatever was missing and may have asked again about moving WSL's disks |
 
 Measured on Windows 11 with Windows PowerShell 5.1.26100 and PowerShell 7.7.1, with a script calling
 `Get-FileHash`, `New-TemporaryFile`, `Compress-Archive`, `Expand-Archive`,
@@ -2355,9 +2359,11 @@ of them failed without the block and passed with it; run by chezmoi 2.69.3 from 
 they passed either way. With only the Store build's aliases on `PATH`, in `WindowsApps` or its
 package's folder there, chezmoi 2.74.2's `dump-config` picks `powershell` for `.ps1` scripts, and
 `pwsh` once `C:\Program Files\PowerShell\7` is there too; 2.75.0 checks `PATH` with the same code.
-Where it picks `pwsh`, the block does nothing. Without the block, an apply started from Windows
-PowerShell (`powershell -NoProfile -Command "chezmoi apply"`) works too, since PowerShell 7 resets
-the variable for the `powershell.exe` it starts.
+PowerShell 7.6.11 from its installer, started from Windows PowerShell with neither its folder nor
+`WindowsApps` on `PATH`, put `C:\Program Files\PowerShell\7` first on its own, and chezmoi 2.74.2
+run from it picked `pwsh`. Where it picks `pwsh`, the block does nothing. Without the block, an
+apply started from Windows PowerShell (`powershell -NoProfile -Command "chezmoi apply"`) works too,
+since PowerShell 7 resets the variable for the `powershell.exe` it starts.
 
 ## Windows Package Detection (winget list, Not export)
 
