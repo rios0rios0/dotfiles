@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed the file names no key may have, `.chezmoitemplates/lib-unsafe-file-name.tmpl`, to the same set on every platform: besides a `:`, a `/` or a `\`, a `"`, a `*`, a `<`, a `>`, a `?`, a `|` or a control character, which no Windows file name may hold, and a `${`, which OpenSSH reads in `IdentityFile` as an environment variable that nothing escapes. Every SSH and PEM key writer skips such a key with a warning, and the SSH config leaves out its hosts, so rename the item'
+time: '2026-12-16T22:30:03.425232062Z'

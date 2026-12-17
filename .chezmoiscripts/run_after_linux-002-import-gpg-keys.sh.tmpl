@@ -1,58 +1,67 @@
+{{- /* The GPG import: see the comments in the script below. */ -}}
+{{- /* A device note that lists no gpg: entry it can import renders nothing, and chezmoi runs no script that renders empty. */ -}}
+{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
+{{- $deviceNotes := "" -}}
+{{- range (onepassword (printf "Device: %s" .deviceName) "personal" $op.account).fields -}}
+{{-   if and (eq .label "notesPlain") (hasKey . "value") -}}
+{{-     $deviceNotes = .value -}}
+{{-   end -}}
+{{- end -}}
+{{- /* The line that ends each here-document below, which spells it out, since the linter reads this file with every template action removed: keep the two in step. A key or a password holding it would end its here-document early, and the rest would run as code. */ -}}
+{{- $endOfValue := "CHEZMOI_GPG_KEY_END" -}}
+{{- $keys := list -}}
+{{- range splitList "\n" $deviceNotes -}}
+{{-   $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+{{-   if eq $line.type "gpg" -}}
+{{-     $item := onepassword $line.title "Private" $op.account -}}
+{{-     $passphrase := "" -}}
+{{-     range $item.fields -}}
+{{-       if and (eq .label "password") (hasKey . "value") -}}
+{{-         $passphrase = .value | toString | trimAll "`" -}}
+{{-       end -}}
+{{-     end -}}
+{{-     $key := onepasswordRead (printf "op://Private/%s/private.key" $item.id) $op.account | trimAll "`" | trim -}}
+{{-     if eq $key "" -}}
+{{-       warnf "[linux-gpg-keys] WARN: skipped \"%s\": its private.key holds no key" $item.title -}}
+{{-     else if regexMatch (printf "(?m)^%s$" $endOfValue) (printf "%s\n%s" $key $passphrase) -}}
+{{-       warnf "[linux-gpg-keys] WARN: skipped \"%s\": a line of its key or its password is %s, at which the import would cut it short" $item.title $endOfValue -}}
+{{-     else -}}
+{{-       warnf "[linux-gpg-keys] importing GPG key \"%s\"" $item.title -}}
+{{-       $keys = append $keys (dict "key" $key "passphrase" $passphrase) -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- if $keys -}}
 #!/bin/bash
-
 set -euo pipefail
 
-# define the path to the ".gpg" folder
-gpgFolderPath="$HOME/.gpg"
+# Imports each GPG key the device note lists (its `gpg:` entries) into the GPG keyring: the item's
+# private.key, unlocked with its password. Each key and each password reach this script only inside
+# a quoted here-document, which ends at the line CHEZMOI_GPG_KEY_END, refused inside either before
+# this is written, so nothing in them reaches bash as code. They pass through files in a folder of
+# their own, which mktemp makes 700, each 600, removed when the script ends, however it ends, and
+# gpg reads the password from file descriptor 3, never from its arguments, which any local user can
+# read in /proc/<pid>/cmdline. No file is named after a title, and nothing here prints a key or a
+# password.
 
-# ensure the ".gpg" folder exists
-mkdir -p "$gpgFolderPath"
+umask 077
+gpgFolder="$(mktemp -d)"
+trap 'rm -rf "$gpgFolder"' EXIT
 
-{{- $deviceName := .deviceName -}}
-{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
+# import_gpg_key: imports the key in $gpgFolder/private.key, unlocked with the password on the first
+# line of $gpgFolder/passphrase, and deletes both.
+import_gpg_key() {
+    gpg --batch --pinentry-mode loopback --passphrase-fd 3 --import "$gpgFolder/private.key" 3<"$gpgFolder/passphrase"
+    rm -f "$gpgFolder/private.key" "$gpgFolder/passphrase"
+}
+{{- range $keys }}
 
-{{- warnf "[linux-gpg-keys] fetching Device: %s..." $deviceName -}}
-{{- $deviceNotes := "" -}}
-{{- range (onepassword (printf "Device: %s" $deviceName) "personal" $op.account).fields -}}
-  {{- if and (eq .label "notesPlain") (hasKey . "value") -}}
-    {{- $deviceNotes = .value -}}
-  {{- end -}}
-{{- end -}}
-{{- range splitList "\n" $deviceNotes }}
-{{-      $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
-{{-      if eq $line.type "gpg" }}
-
-# read the GPG name and private key from 1Password
-{{- $item := onepassword $line.title "Private" $op.account -}}
-{{- warnf "[linux-gpg-keys] importing GPG key \"%s\"" $item.title -}}
-{{- $f := dict -}}
-{{- range $item.fields -}}
-  {{- if hasKey . "value" -}}
-    {{- $_ := set $f .label .value -}}
-  {{- end -}}
+cat >"$gpgFolder/private.key" <<'CHEZMOI_GPG_KEY_END'
+{{ .key }}
+CHEZMOI_GPG_KEY_END
+cat >"$gpgFolder/passphrase" <<'CHEZMOI_GPG_KEY_END'
+{{ .passphrase }}
+CHEZMOI_GPG_KEY_END
+import_gpg_key
 {{- end }}
-{{- $gpgPassword := "" -}}
-{{- if hasKey $f "password" -}}
-  {{- $gpgPassword = trimAll "`" (index $f "password") -}}
-{{- end -}}
-{{- $gpgPrivateKey := onepasswordRead (printf "op://Private/%s/private.key" $item.id) $op.account -}}
-{{- /* The file the key passes through: the title without its `gpg:` (lib-item-file-name.tmpl). */}}
-gpgName="{{ includeTemplate "lib-item-file-name.tmpl" (dict "type" "gpg" "title" $item.title) | trim }}"
-gpgPassword="{{ $gpgPassword }}"
-gpgPrivateKey="{{ trimAll "`" $gpgPrivateKey }}"
-
-# create the private key file
-privateKeyFilePath="$gpgFolderPath/$gpgName"
-echo "[linux-gpg-keys] creating private key: \"$privateKeyFilePath\"" >&2
-echo "$gpgPrivateKey" > "$privateKeyFilePath"
-
-# import GPG keys into GPG keyring
-gpg --batch --passphrase "$gpgPassword" --import "$privateKeyFilePath"
-
-echo "[linux-gpg-keys] importing into GPG keyring..." >&2
-
-{{-      end -}}
-{{- end }}
-
-# cleanup the ".gpg" folder
-rm -rf "$gpgFolderPath"
+{{ end -}}

@@ -86,7 +86,7 @@ that way:
 
 | Test (`make test ONLY=<name>`) | What it covers |
 |---|---|
-| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files; `~/.aws/config`'s merge with the profiles a home already holds, and no file created where a device lists none and had none; a Docker registry named by its item's title, of either shape; the file the Windows PEM writer saves each key to, and no other path it builds |
+| `template-render` | template rendering with mock 1Password, and the Windows installer on the UPS's device and any other; `~/.npmrc` and the AWS and Azure CLI files byte for byte from the device note's `npm:`, `aws:` and `azure-sp:` items, and for a device that lists none, whose apply removes the AWS and Azure files; `~/.aws/config`'s merge with the profiles a home already holds, and no file created where a device lists none and had none; a Docker registry named by its item's title, of either shape; the Windows key writers' one `Save-KeyFile` line per key, each on a line of its own, and the file the PEM writer saves each key to, with no other path it builds |
 | `chezmoiignore` | platform file inclusion logic, and what `.chezmoiremove` deletes: the retired chezmoi key, never the files chezmoi stopped managing |
 | `script-order` | script dependency ordering |
 | `kube-config-order` | the `KUBECONFIG` merge order: `~/.kube/config` first, then `~/.kube/config-files` sorted by name, in bash and zsh |
@@ -137,8 +137,9 @@ that way:
 | `powershell-path-windows` | PowerShell 7's folder on the user's PATH: nothing written while a PATH folder holds `pwsh.exe` (the Store build's alias too), the installer's folder (stable before preview, newest first) or Program Files', the user's entries, variables and kind kept, a `REG_SZ` PATH left unexpanded, each failure only warning (needs pwsh) |
 | `openssh` | post-quantum SSH: the `KexAlgorithms` removal list on the GitHub, GitLab and Bitbucket hosts and on no Azure DevOps or PEM host, what the system `ssh -G` keeps of it, the client git runs on each platform (a user folder with a space and an apostrophe through real git), the installer's state line, and WSL's links against stubbed `cmd.exe` and `wslpath`, which chezmoi neither manages nor removes |
 | `install-openssh-windows` | the Win32-OpenSSH install: the pinned ZIP and the signatures checked first, an install with the pinned `ssh.exe` left alone, the whole-folder swap, an install in use left whole, the rollback, each failure leaving nothing behind and stopping the apply, nothing of the ZIP's run and no service touched (needs pwsh) |
-| `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces, an SSH key and two PEM hosts with standard titles, one still of the old shape ending in `.PEM`, titled the new way and the old way, and a PEM host whose title holds a single quote and a command substitution: the PEM header and each PEM host's `Host` on lines of their own, no key with the extension twice or a `:` in its path, both shapes naming the key files main named, and what the system `ssh -G` reads of the file: each PEM host's hostname, user and key, and a key path with a space whole; the Windows writers' paths, each a literal without a `:`, and the writers in a sandbox home (under pwsh, which a workstation without it skips and CI fails): the public keys and PEM keys the config names and no other file; the Android PEM writer under bash in a sandbox home: the files `ssh -G` resolves and no other, 600 in a 700 `~/.ssh`, each the key and one newline, a second run that writes and prints nothing, a changed key written again, a key or `~/.ssh` opened to others closed without a rewrite, a folder where a key goes refused with nothing left behind, no key in any output, and no script at all for a note with no PEM key it can save; and every SSH and PEM key writer skipping, with a warning, a key whose file name would hold a `:` or a `/` |
-| `item-names` | how a device note names its items ("Item names"): the parser's reading of each line, the old shape's in any case; the file each title gives, never with its type; the names no key file may have, holding a `:`, a `/` or a `\`; the warning about the old shape, once a line, from its script alone (a real apply in a sandbox), the new title it names keeping the item's files; and every template that reads the note rendering the same bytes for the same items titled either way |
+| `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces, an SSH key and two PEM hosts with standard titles, one still of the old shape ending in `.PEM`, titled the new way and the old way, a PEM host whose title holds a single quote and a command substitution, an SSH key and a PEM host whose titles hold a `%` and whose keys hold what PowerShell would expand, and keys no writer saves (a `:` or a `/` in a name, an empty key, a key holding its here-document's end): the PEM header and each PEM host's `Host` on lines of their own, no host and a warning for a key no writer saves, no key with the extension twice, a `:` in its path or a `%` not written `%%`, both shapes naming the key files main named, what the system `ssh -G` reads of the file (each PEM host's hostname, user and key, a key path with a space whole) and the files OpenSSH opens, read from `ssh -v`; the Windows writers' `Save-KeyFile` lines, each a literal name without a `:` and a base64 key, and both writers in a sandbox home (under pwsh, which a workstation without it skips and CI fails): exactly the files OpenSSH opens, each the key and one LF newline byte for byte, a second run that writes and prints nothing, a changed key written again, a folder where a key goes refused with nothing left behind; both Android writers under bash in a sandbox home: the files OpenSSH opens and each SSH key's public key, private keys and PEM keys 600 and public keys 644 in a 700 `~/.ssh`, each the key and one newline, one message per file written, a second run that writes and prints nothing, a changed key written again, a key or `~/.ssh` opened or closed to others put right without a rewrite, a folder where a key goes refused with nothing left behind; no key in any output, no PEM writer at all for a note with no PEM key it can save; and every SSH and PEM key writer skipping, with a warning, a key whose file name would hold a `:` or a `/` |
+| `item-names` | how a device note names its items ("Item names"): the parser's reading of each line, the old shape's in any case; the file each title gives, never with its type; the names no key file may have, holding a `:`, a `/` or a `\`, a character no Windows file name may hold or a `${`, and a `%` and a `$` allowed; the warning about the old shape, once a line, from its script alone (a real apply in a sandbox), the new title it names keeping the item's files; every template that reads the note rendering the same bytes for the same items titled either way; and the Android SSH writer's file names, with no title in the GPG import |
+| `gpg-import` | the GPG import against a mock 1Password and a recording `gpg`: each key in a 600 file of a 700 `mktemp` folder and its password on file descriptor 3, both whole, a password holding quotes, `$`, a backtick, a backslash and a command substitution, never on `gpg`'s command line; no key or password outside the script's here-documents and no title in it; the folder gone afterwards, also when `gpg` fails, and `~/.gpg` left alone; nothing secret printed; an empty key, or one whose key or password holds its here-document's end, skipped with a warning, and no script for a note with no key to import |
 | `home-agents` | the home guide (~/AGENTS.md): each platform's guide, its own writer, the writers in a sandbox home (Windows' under pwsh, skipped without it), no ~/CLAUDE.md |
 | `git-identities` | each workspace's git identity and the key its remotes on a provider's own SSH host connect through: the identities and workspaces read from the device note, its lines of either shape, the unusable ones skipped, the includes per platform (none on Windows, no rewrites on bare-metal Linux), the rewrites in step with the SSH config's hosts, the writers in a sandbox home, and real commits and remotes inside, between and outside nested workspaces, a clone included |
 
@@ -201,7 +202,7 @@ Platform-specific scripts in `.chezmoiscripts/` are prefixed: `linux-*`, `window
 - **`dot_zshrc.tmpl`** — Shell config: ZINIT plugins, version managers (GVM/NVM/Pyenv/SDKMAN/Cargo), Docker aliases, Kubernetes tools
 - **`dot_zshenv.tmpl`** — PATH setup for version managers (critical for IDE integration)
 - **`.chezmoiignore`** — Platform-conditional file exclusion rules
-- **`.chezmoitemplates/`** — Shared template fragments (shared install functions, font installer, dependency removal, the Sentry CLI version floor, MCP server merge logic, username, the home `AGENTS.md`, a device note's line, the items a device note lists, a key's file name, a PEM key's file name, the names no key file may have)
+- **`.chezmoitemplates/`** — Shared template fragments (shared install functions, font installer, dependency removal, the Sentry CLI version floor, MCP server merge logic, username, the home `AGENTS.md`, a device note's line, the items a device note lists, a key's file name, a PEM key's file name, the names no key file may have, the key file every SSH and PEM writer and the SSH config agree on, and the key writers Windows and Android share)
 - **`AGENTS.md`** — This file, for agents working on the repository; never deployed. `~/AGENTS.md` on each machine is another file, the home guide, which OpenCode and Claude Code both read (see "The Home AGENTS.md")
 
 ## Template Variables
@@ -275,24 +276,48 @@ here is generic, but it does reach the machine, and every title shows in the app
 
 **No file name holds the type.** A title becomes file names: an SSH key's the public key
 `~/.ssh/<name>.ssh.pub`, and on Android its private key, `~/.ssh/<name>.ssh`; a PEM key's the file
-the Windows and Android writers save, `~/.ssh/<name>.pem`; a GPG key's the file its import passes it
-through. Windows reads `<file>:<stream>` as an alternate data stream of `<file>` (NTFS), so a path
-holding the title `ssh:laptop@mine` would write the key into a hidden stream of a file named `ssh`,
-and the file the SSH config names would not exist. `.chezmoitemplates/lib-item-file-name.tmpl`
-therefore turns a title `<type>:<name>` into the file `<name>.<type>` -- the name the file had when
-the item was titled `<name>.<type>`, so renaming an item moves no file -- and the SSH config, the
-Windows and Android key writers and the GPG import name their files through it.
-`lib-pem-file-name.tmpl` builds on it for PEM keys, adding `.pem` only when the name does not
-already end in it, in any case, and the SSH config's `IdentityFile` and both writers read it, so
-they cannot disagree, as the config and the Windows writer did when the config added `.pem` to every
-title and the writer to none. A name can still hold a `:` once the type is gone, one inside it
-(`ssh:laptop@host:22` gives `laptop@host:22.ssh`), or a `/` or a `\`, which would put the key in a
-folder of `~/.ssh`: every SSH and PEM key writer skips such a key with a warning, on every platform,
-through `.chezmoitemplates/lib-unsafe-file-name.tmpl`, while the SSH config still names its file, so
-rename the item. The Android writer, `run_after_android-013-create-ssh-pems.sh.tmpl`, writes a key
-only when its file holds another, through a temporary file renamed into place, 600 in a 700
-`~/.ssh`, and renders no script for a note that lists no PEM key it can save. On either platform a
-key whose item leaves the note stays until it is deleted by hand.
+the Windows and Android writers save, `~/.ssh/<name>.pem`. Windows reads `<file>:<stream>` as an
+alternate data stream of `<file>` (NTFS), so a path holding the title `ssh:laptop@mine` would write
+the key into a hidden stream of a file named `ssh`, and the file the SSH config names would not
+exist. `.chezmoitemplates/lib-item-file-name.tmpl` therefore turns a title `<type>:<name>` into the
+file `<name>.<type>` -- the name the file had when the item was titled `<name>.<type>`, so renaming
+an item moves no file -- and `lib-pem-file-name.tmpl` builds on it for PEM keys, adding `.pem` only
+when the name does not already end in it, in any case. The GPG import names nothing after a title:
+each key passes through a file of a folder `mktemp` makes.
+
+**One decision for every key file.** `.chezmoitemplates/lib-key-file.tmpl` gives an `ssh:` or
+`pem:` item's file name, through those two helpers, its keys, and why no platform saves it. The SSH
+config and every SSH and PEM key writer read it, so the config names exactly the files the writers
+write, the same on every platform: the config once added `.pem` to every title and the Windows
+writer to none, and named the files of keys every writer skipped. Each writer skips such a key with
+a warning of its own, and the config leaves out its hosts with an `[ssh-config] WARN`, when:
+
+- its file name is one `lib-unsafe-file-name.tmpl` refuses: a `:` left once the type is gone
+  (`ssh:laptop@host:22` gives `laptop@host:22.ssh`), a `/` or a `\`, which would put the key in a
+  folder of `~/.ssh`, a character no Windows file name may hold (`"`, `*`, `<`, `>`, `?`, `|`, a
+  control character), or a `${`, which OpenSSH reads in an `IdentityFile` as an environment variable
+  and nothing escapes. Rename the item;
+- it holds no key: an empty code block, a missing or empty field;
+- a line of it is the line that ends its here-document in the Android writers,
+  `CHEZMOI_SSH_KEY_END` or `CHEZMOI_PEM_KEY_END`.
+
+OpenSSH expands `%` tokens in an `IdentityFile`, so the config writes each `%` of a name as `%%`.
+`ssh -G` prints a path before that expansion, so `make test ONLY=ssh-config` reads the files OpenSSH
+opens from `ssh -v`, through a `ProxyCommand` that connects nowhere.
+
+**How the key writers write.** A PEM key is its item's notes without the backticks of the Markdown
+code block it sits in or the blank lines inside them, since OpenSSH loads no key of its own format
+whose first line is not the key's. Every writer writes a file only when it holds something else, and
+says so, never prints a key, and renders no script when it has no key to save, so chezmoi never runs
+it:
+
+| Writer | How |
+|--------|-----|
+| Windows: `run_after_windows-001-create-ssh-public-keys.ps1.tmpl` and `run_after_windows-002-create-ssh-pems.ps1.tmpl`, through `.chezmoitemplates/lib-key-writer.ps1` | A file's bytes, the key and one LF newline as UTF-8, reach PowerShell as base64 decoded at run time, so nothing in a key is ever code: a double-quoted string expands `$` and the backtick's escapes, and a here-string ends at any line that starts with its terminator. Written through .NET, with no BOM and no CRLF, since Windows PowerShell 5.1 may run them, staged beside the file and replaced into place, which keeps its ACL |
+| Android: `run_after_android-001-create-ssh-keys.sh.tmpl` and `run_after_android-013-create-ssh-pems.sh.tmpl`, through `.chezmoitemplates/lib-key-writer.sh` | Each key in a quoted here-document and each file name single-quoted, under `umask 077`, through a temporary file renamed into place with `mv -T`: private keys and PEM keys 600, public keys 644, in a 700 `~/.ssh`, and a mode opened or closed to others put right without a rewrite |
+| Linux: `run_after_linux-002-import-gpg-keys.sh.tmpl` | Each key and its password in quoted here-documents, saved to a folder `mktemp -d` makes, which an `EXIT` trap removes; `gpg --batch --pinentry-mode loopback --passphrase-fd 3` reads the password on file descriptor 3, never from its command line, where any local user could read it in `/proc/<pid>/cmdline` |
+
+On either platform a key whose item leaves the note stays until it is deleted by hand.
 
 **The old shape still works, with a warning.** `.chezmoitemplates/lib-note-line.tmpl` reads every
 line for every template: the type is the text before the first `:`, and the title the whole line,

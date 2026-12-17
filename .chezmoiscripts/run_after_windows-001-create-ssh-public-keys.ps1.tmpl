@@ -1,53 +1,42 @@
-# define the path to the .ssh folder
-$sshFolderPath = "$HOME\.ssh"
-
-# ensure the .ssh folder exists
-if (-Not (Test-Path -Path $sshFolderPath)) {
-    New-Item -ItemType Directory -Path $sshFolderPath
-}
-
-{{- $deviceName := .deviceName -}}
+{{- /* Windows' SSH public key writer, the twin of run_after_android-001-create-ssh-keys.sh.tmpl: see the comments in the script below. */ -}}
+{{- /* A device note that lists no ssh: entry it can save renders nothing, and chezmoi runs no script that renders empty. */ -}}
 {{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
-
-{{- warnf "[windows-ssh-keys] fetching Device: %s..." $deviceName -}}
 {{- $deviceNotes := "" -}}
-{{- range (onepassword (printf "Device: %s" $deviceName) "personal" $op.account).fields -}}
-  {{- if and (eq .label "notesPlain") (hasKey . "value") -}}
-    {{- $deviceNotes = .value -}}
-  {{- end -}}
+{{- range (onepassword (printf "Device: %s" .deviceName) "personal" $op.account).fields -}}
+{{-   if and (eq .label "notesPlain") (hasKey . "value") -}}
+{{-     $deviceNotes = .value -}}
+{{-   end -}}
 {{- end -}}
-{{- /* Each name reaches PowerShell as a single-quoted literal, where nothing in a title expands. */ -}}
-{{- /* Such a literal ends at any of PowerShell's five single quotes, ' and U+2018 to U+201B, which */ -}}
-{{- /* a phone's smart punctuation puts into a title, and two in a row are one: each is doubled. */ -}}
+{{- $keys := list -}}
+{{- range splitList "\n" $deviceNotes -}}
+{{-   $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+{{-   if eq $line.type "ssh" -}}
+{{-     $item := onepassword $line.title "Private" $op.account -}}
+{{- /* The file the SSH config's IdentityFile names, never holding the title's `ssh:`, which Windows would read as a stream, the key, and why no platform saves it, the same on every one (lib-key-file.tmpl). */ -}}
+{{-     $key := includeTemplate "lib-key-file.tmpl" (dict "type" "ssh" "item" $item) | fromJson -}}
+{{-     if $key.skip -}}
+{{-       warnf "[windows-ssh-keys] WARN: skipped \"%s\": %s" $item.title $key.skip -}}
+{{-     else -}}
+{{-       $keys = append $keys $key -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- /* Each name reaches PowerShell as a single-quoted literal, where nothing in a title expands. Such a literal ends at any of PowerShell's five single quotes, ' and U+2018 to U+201B, which a phone's smart punctuation puts into a title, and two in a row are one: each is doubled. */ -}}
 {{- $singleQuotes := `['\x{2018}-\x{201B}]` -}}
-{{- range splitList "\n" $deviceNotes }}
-{{-      $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
-{{-      if eq $line.type "ssh" }}
-{{-        $item := onepassword $line.title "Private" $op.account -}}
-{{- /* The file the SSH config's IdentityFile names: the title without its `ssh:`, never in a path, */ -}}
-{{- /* where Windows would read `ssh:<name>` as a stream of a file named `ssh` (lib-item-file-name.tmpl). */ -}}
-{{-        $sshFile := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
-{{- /* A name that still holds a `:`, a `/` or a `\` names no file (lib-unsafe-file-name.tmpl): no code for it. */ -}}
-{{-        $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $sshFile | trim -}}
-{{-        if $unsafe -}}
-{{-          warnf "[windows-ssh-keys] WARN: skipped \"%s\": %s" $item.title $unsafe -}}
-{{-        else -}}
-{{-        warnf "[windows-ssh-keys] creating public key for \"%s\"" $item.title }}
+{{- if $keys -}}
+$ErrorActionPreference = 'Stop'
 
-# read the SSH public key from 1Password
-{{- $f := dict -}}
-{{- range $item.fields -}}
-  {{- if hasKey . "value" -}}
-    {{- $_ := set $f .label .value -}}
-  {{- end -}}
+# Writes the public key of each SSH key the device note lists (its `ssh:` entries) to ~\.ssh, under
+# the name the SSH config's IdentityFile gives it, `<name>.ssh.pub` for the title `ssh:<name>`
+# (.chezmoitemplates/lib-key-file.tmpl). The 1Password agent holds the private keys. A key is
+# written only when its file does not hold it already, through the writer
+# .chezmoitemplates/lib-key-writer.ps1, which prints no key. A key whose item leaves the note stays:
+# delete it by hand.
+
+{{ template "lib-key-writer.ps1" }}
+# Each name is a single-quoted literal and each key's file is base64, which PowerShell decodes at
+# run time: nothing in a title or a key reaches PowerShell as code.
+{{- range $keys }}
+Save-KeyFile -Prefix 'windows-ssh-keys' -Name '{{ regexReplaceAll $singleQuotes (printf "%s.pub" .file) "${0}${0}" }}' -Content '{{ printf "%s\n" .publicKey | b64enc }}'
 {{- end }}
-$sshPublicKey = "{{ index $f "public key" }}"
-
-# create the public key file, under the name the SSH config's IdentityFile gives it
-$publicKeyFilePath = Join-Path -Path $sshFolderPath -ChildPath '{{ regexReplaceAll $singleQuotes (printf "%s.pub" $sshFile) "${0}${0}" }}'
-Write-Output "Creating public key file: `"$publicKeyFilePath`"..."
-Set-Content -LiteralPath $publicKeyFilePath -Value $sshPublicKey -Force
-
-{{-        end -}}
-{{-      end -}}
-{{- end }}
+{{ end -}}

@@ -1,0 +1,60 @@
+{{- /*
+  The key file a 1Password item the device note lists under `ssh` or `pem` gives, what the file
+  holds, and why no platform saves it, as JSON:
+
+      {"file": "laptop@mine.ssh", "privateKey": "...", "publicKey": "...", "skip": ""}    (ssh)
+      {"file": "acme@deploy.pem", "key": "...", "skip": ""}                                (pem)
+
+  The file is the name lib-item-file-name.tmpl gives an SSH key's title, the private key's file on
+  Android, `.pub` added for its public key, and the one lib-pem-file-name.tmpl gives a PEM key's. An
+  SSH key is the item's `private key` and `public key`; a PEM key is the item's notes without the
+  backticks of the Markdown code block it sits in, nor the blank lines inside them: OpenSSH loads no
+  key of its own format whose first line is not the key's.
+
+  skip is empty when every platform saves the key, and otherwise the reason none does, the same on
+  every platform, so a title names a key file on all of them or on none:
+    - its file name is one lib-unsafe-file-name.tmpl refuses;
+    - it holds no key: an empty code block, a field missing or empty;
+    - a line of a key is CHEZMOI_SSH_KEY_END or CHEZMOI_PEM_KEY_END, after its type, the line that
+      ends each key's here-document in the Android writers, which would cut the key short there.
+  Every SSH and PEM key writer, on Windows and on Android, saves only the keys it does not skip, and
+  dot_ssh/config.tmpl leaves out the hosts of the rest, so the config names no key file nothing
+  writes. Each says why, with a warning of its own prefix: this says nothing. Call it with the type
+  and the item, as onepassword returns it:
+      {{- $key := includeTemplate "lib-key-file.tmpl" (dict "type" "pem" "item" $item) | fromJson -}}
+*/ -}}
+{{- $type := .type -}}
+{{- $title := .item.title | trim -}}
+{{- $fields := dict -}}
+{{- range .item.fields -}}
+{{-   if and (hasKey . "label") (hasKey . "value") -}}
+{{-     $_ := set $fields .label (.value | toString) -}}
+{{-   end -}}
+{{- end -}}
+{{- $key := dict -}}
+{{- $values := list -}}
+{{- if eq $type "pem" -}}
+{{-   $pem := get $fields "notesPlain" | trimAll "`" | trim -}}
+{{-   $key = dict "file" (includeTemplate "lib-pem-file-name.tmpl" $title | trim) "key" $pem -}}
+{{-   $values = list $pem -}}
+{{- else -}}
+{{-   $private := get $fields "private key" | trim -}}
+{{-   $public := get $fields "public key" | trim -}}
+{{-   $file := includeTemplate "lib-item-file-name.tmpl" (dict "type" $type "title" $title) | trim -}}
+{{-   $key = dict "file" $file "privateKey" $private "publicKey" $public -}}
+{{-   $values = list $private $public -}}
+{{- end -}}
+{{- /* The here-documents of run_after_android-001-create-ssh-keys.sh.tmpl and
+       run_after_android-013-create-ssh-pems.sh.tmpl spell these out: keep them in step. */ -}}
+{{- $endOfKey := printf "CHEZMOI_%s_KEY_END" (upper $type) -}}
+{{- $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $key.file | trim -}}
+{{- $skip := "" -}}
+{{- if $unsafe -}}
+{{-   $skip = $unsafe -}}
+{{- else if has "" $values -}}
+{{-   $skip = ternary "its item's notes hold no key" "its item lacks a private or a public key" (eq $type "pem") -}}
+{{- else if regexMatch (printf "(?m)^%s$" $endOfKey) (join "\n" $values) -}}
+{{-   $skip = printf "a line of its key is %s, at which the Android writer would cut the key short" $endOfKey -}}
+{{- end -}}
+{{- $_ := set $key "skip" $skip -}}
+{{- $key | toJson -}}

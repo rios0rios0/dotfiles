@@ -166,21 +166,33 @@ fi
 
 # --- The names no key file may have -------------------------------------------------------------
 
-# A name that still holds a `:` once the title's type is gone, or a `/` or a `\`, names no key file:
-# lib-unsafe-file-name.tmpl gives the reason, and nothing for any other name, a quote and a command
-# substitution among them.
+# A name that still holds a `:` once the title's type is gone, a `/` or a `\`, a character no
+# Windows file name may hold, or a `${`, which OpenSSH reads in the SSH config as an environment
+# variable, names no key file: lib-unsafe-file-name.tmpl gives the reason, and nothing for any other
+# name, a quote, a command substitution, a `%`, which the config writes `%%`, and a `$` before a
+# name among them. Each row is the name, a tab, and what the reason names, or nothing.
 names=(
-    'laptop@acme.ssh|'
-    'Test SSH Key.ssh|'
-    'acme@deploy.pem|'
-    "acme@it's \$(echo injected).pem|"
-    'laptop@host:22.ssh|:'
-    'acme@sub/dir.pem|/'
-    'acme@sub\dir.pem|\'
+    $'laptop@acme.ssh\t'
+    $'Test SSH Key.ssh\t'
+    $'acme@deploy.pem\t'
+    $'acme@it\'s $(echo injected).pem\t'
+    $'acme@50%off.pem\t'
+    $'acme@$HOME.pem\t'
+    $'laptop@host:22.ssh\t:'
+    $'acme@sub/dir.pem\t/'
+    $'acme@sub\\dir.pem\t\\'
+    $'acme@a"b.pem\t"'
+    $'acme@a*b.pem\t*'
+    $'acme@a?b.pem\t?'
+    $'acme@a<b.pem\t<'
+    $'acme@a>b.pem\t>'
+    $'acme@a|b.pem\t|'
+    $'acme@a\001b.pem\tcontrol character'
+    $'acme@${HOME}.pem\t${'
 )
 before=$FAILURES
 # given the names
-cases="$(printf '%s\n' "${names[@]}" | jq -R 'split("|") | {name: .[0]}' | jq -cs .)"
+cases="$(printf '%s\n' "${names[@]}" | jq -R 'split("\t") | {name: .[0]}' | jq -cs .)"
 # when
 if ! got="$(each '[{{ includeTemplate "lib-unsafe-file-name.tmpl" .name | trim }}]' "$cases" 2>"$TMP/render-err")"; then
     fail "lib-unsafe-file-name.tmpl does not render: $(cat "$TMP/render-err")"
@@ -188,7 +200,7 @@ else
     # then
     mapfile -t got_lines <<<"$got"
     for i in "${!names[@]}"; do
-        IFS='|' read -r name char <<<"${names[$i]}"
+        IFS=$'\t' read -r name char <<<"${names[$i]}"
         reason="${got_lines[$i]:-}"
         if [[ -z "$char" ]]; then
             [[ "$reason" == '[]' ]] || fail "the name '$name' is refused: $reason"
@@ -199,7 +211,7 @@ else
     done
 fi
 if [[ "$FAILURES" -eq "$before" ]]; then
-    pass "a key file name holding a ':', a '/' or a '\\' is refused, with the reason, and no other name is"
+    pass "a key file name holding a ':', a '/', a '\\', a character no Windows file name may hold or a '\${' is refused, with the reason, and no other name is, a '%' and a '\$' among them"
 fi
 
 # --- The warning about the old shape ------------------------------------------------------------
@@ -394,33 +406,41 @@ fi
 
 # --- No path holds a title's type ---------------------------------------------------------------
 
-# The Linux and Android writers name their files from the title too: the Android SSH keys and the
-# GPG key the Linux import passes through a file. Windows' writers and the SSH config are checked
-# in `make test ONLY=ssh-config`, under pwsh where it is installed.
+# The Android SSH writer names its files from the title too, and the Linux GPG import names no file
+# from one at all: each key passes through a file of a folder mktemp makes. Windows' writers and the
+# SSH config are checked in `make test ONLY=ssh-config`, under pwsh where it is installed, and the
+# import in `make test ONLY=gpg-import`.
 declare -A SSH_FILES=(
     [testdevice]='Second SSH Key.ssh|Test SSH Key.ssh'
     [standard-titles]='laptop@acme.ssh'
     [old-titles]='laptop@acme.ssh'
 )
-declare -A GPG_FILES=(
-    [testdevice]='Second GPG Key.gpg|Test GPG Key.gpg'
-    [standard-titles]='me@example.com.gpg'
-    [old-titles]='me@example.com.gpg'
+declare -A GPG_KEYS=(
+    [testdevice]=2
+    [standard-titles]=1
+    [old-titles]=1
 )
+GPG_TITLES=('Test GPG Key' 'Second GPG Key' 'me@example.com')
 before=$FAILURES
 for device in testdevice standard-titles old-titles; do
     # given the device's note
     # when
     ssh_files="$(render "$device" android .chezmoiscripts/run_after_android-001-create-ssh-keys.sh.tmpl |
-        sed -n 's|^ *sshKeyPath="\$sshFolder/\(.*\)"$|\1|p' | sort | paste -sd'|' -)"
-    gpg_files="$(render "$device" linux .chezmoiscripts/run_after_linux-002-import-gpg-keys.sh.tmpl |
-        sed -n 's|^gpgName="\(.*\)"$|\1|p' | sort | paste -sd'|' -)"
+        sed -n "s|^sshFile='\(.*\)'\$|\1|p" | sort | paste -sd'|' -)"
+    render "$device" linux .chezmoiscripts/run_after_linux-002-import-gpg-keys.sh.tmpl >"$TMP/gpg-$device" ||
+        fail "$device: the GPG import does not render"
+    gpg_keys="$(grep -cx 'import_gpg_key' "$TMP/gpg-$device" || true)"
     # then
     [[ "$ssh_files" == "${SSH_FILES[$device]}" ]] || fail "$device: the Android writer saves '$ssh_files', not '${SSH_FILES[$device]}'"
-    [[ "$gpg_files" == "${GPG_FILES[$device]}" ]] || fail "$device: the GPG import writes '$gpg_files', not '${GPG_FILES[$device]}'"
+    [[ "$gpg_keys" == "${GPG_KEYS[$device]}" ]] || fail "$device: the GPG import imports $gpg_keys keys, not ${GPG_KEYS[$device]}"
+    for title in "${GPG_TITLES[@]}"; do
+        if grep -qF "$title" "$TMP/gpg-$device"; then
+            fail "$device: the GPG import names something after the title '$title': $(grep -nF "$title" "$TMP/gpg-$device" | tr '\n' ' ')"
+        fi
+    done
 done
 if [[ "$FAILURES" -eq "$before" ]]; then
-    pass "the Android SSH writer and the Linux GPG import name each file without the title's type"
+    pass "the Android SSH writer names each file without the title's type, and the Linux GPG import names nothing after a title"
 fi
 
 if [[ "$EXIT_CODE" -eq 0 ]]; then

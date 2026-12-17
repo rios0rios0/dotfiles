@@ -142,10 +142,11 @@ for platform in linux android; do
     fi
 done
 
-# The Windows key scripts emit one PowerShell block per ssh:/pem: entry on the
-# device note, and the fixture has two of each, so the boundary between blocks is
-# exercised. A `-}}` that eats the newline there glues the next block's comment
-# onto `Set-Content ... -Force`, which PowerShell reads as a parameter `Force#`.
+# The Windows key scripts emit one `Save-KeyFile` line per ssh:/pem: entry on the device note,
+# its key as base64, and the fixture has two of each, so the boundary between entries is
+# exercised. A `-}}` that eats the newline there glues the next entry onto the line before it: a
+# comment glued onto `Set-Content ... -Force` once made PowerShell read a parameter `Force#`, and
+# only the last key was written.
 for script in run_after_windows-001-create-ssh-public-keys.ps1.tmpl run_after_windows-002-create-ssh-pems.ps1.tmpl; do
     # given the device note with two entries of each type
     # when
@@ -157,24 +158,26 @@ for script in run_after_windows-001-create-ssh-public-keys.ps1.tmpl run_after_wi
         continue
     fi
 
-    # then: one Set-Content per entry, each ending its line, no comment glued to code
-    set_contents=$(grep -c '^Set-Content ' <<<"$output" || true)
-    unterminated=$(grep '^Set-Content ' <<<"$output" | grep -cv -- '-Force$' || true)
+    # then: one Save-KeyFile per entry, each ending its line with its key, no comment glued to code
+    saves=$(grep -c '^Save-KeyFile ' <<<"$output" || true)
+    unterminated=$(grep '^Save-KeyFile ' <<<"$output" | grep -cvE -- "-Content '[A-Za-z0-9+/]*={0,2}'\$" || true)
     glued=$(grep -cE '[^[:space:]]#' <<<"$output" || true)
-    if [[ "$set_contents" = "2" ]] && [[ "$unterminated" = "0" ]] && [[ "$glued" = "0" ]]; then
-        echo "[test-template-render] PASS: $script keeps each entry's block on its own lines" >&2
+    if [[ "$saves" = "2" ]] && [[ "$unterminated" = "0" ]] && [[ "$glued" = "0" ]]; then
+        echo "[test-template-render] PASS: $script keeps each entry on a line of its own" >&2
     else
-        echo "[test-template-render] FAIL: $script ($set_contents Set-Content lines, $unterminated not ending in -Force, $glued comments glued to code)" >&2
+        echo "[test-template-render] FAIL: $script ($saves Save-KeyFile lines, $unterminated not ending in its key, $glued comments glued to code)" >&2
         EXIT_CODE=1
     fi
 done
 
 # The PEM writer saves each key under the name the SSH config's IdentityFile gives it: the title
-# without its `pem:`, with `.pem` added only when the name lacks it, and builds no other path. The
-# test device's titles lack it, the old-titles device's end in it, in any case, and the
-# standard-titles device has one of each: `pem:acme@deploy`, and `acme@bastion.PEM`, still of the
-# old shape. `make test ONLY=ssh-config` runs the writer itself, under pwsh.
+# without its `pem:`, with `.pem` added only when the name lacks it, and builds no path but those
+# of the writer it shares with the public keys' (lib-key-writer.ps1). The test device's titles lack
+# it, the old-titles device's end in it, in any case, and the standard-titles device has one of
+# each: `pem:acme@deploy`, and `acme@bastion.PEM`, still of the old shape.
+# `make test ONLY=ssh-config` runs the writer itself, under pwsh.
 pem_writer="$REPO_ROOT/.chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl"
+shared_paths=$(grep -c 'Join-Path ' "$REPO_ROOT/.chezmoitemplates/lib-key-writer.ps1" || true)
 declare -A PEM_SAVED=(
     [testdevice]='Second PEM Key.pem|Test PEM Key.pem'
     [standard-titles]='acme@bastion.PEM|acme@deploy.pem'
@@ -192,13 +195,13 @@ for device in testdevice standard-titles old-titles; do
     fi
 
     # then each key is saved under its file name, and the writer builds no other path
-    saved=$(awk -F"'" '/^\$privateKeyFilePath = Join-Path / { print $2 }' <<<"$output" | sort | paste -sd'|' -)
+    saved=$(sed -n "s/^Save-KeyFile -Prefix 'windows-pem-keys' -Name '\(\([^']\|''\)*\)' -Content .*/\1/p" <<<"$output" | sort | paste -sd'|' -)
     paths=$(grep -c 'Join-Path ' <<<"$output" || true)
     doubled=$(grep -ciF '.pem.pem' <<<"$output" || true)
-    if [[ "$saved" == "${PEM_SAVED[$device]}" ]] && [[ "$paths" == "2" ]] && [[ "$doubled" == "0" ]]; then
+    if [[ "$saved" == "${PEM_SAVED[$device]}" ]] && [[ "$paths" == "$shared_paths" ]] && [[ "$doubled" == "0" ]]; then
         echo "[test-template-render] PASS: the PEM writer for $device saves '$saved' and builds no other path" >&2
     else
-        echo "[test-template-render] FAIL: the PEM writer for $device saves '$saved', not '${PEM_SAVED[$device]}', builds $paths paths, not 2, and names $doubled files with the extension twice" >&2
+        echo "[test-template-render] FAIL: the PEM writer for $device saves '$saved', not '${PEM_SAVED[$device]}', builds $paths paths, not the shared writer's $shared_paths, and names $doubled files with the extension twice" >&2
         EXIT_CODE=1
     fi
 done

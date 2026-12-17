@@ -8,9 +8,9 @@
 
   No name holds the title's `<type>:`. Windows reads `<file>:<stream>` as an alternate data stream
   of `<file>`, so a path built from the title `ssh:laptop@mine` would write the key into a hidden
-  stream of a file named `ssh`, and the file the SSH config names would not exist. The SSH config,
-  the Windows and Android key writers and the GPG import all name their files through here, with
-  the type and the item's title:
+  stream of a file named `ssh`, and the file the SSH config names would not exist. lib-key-file.tmpl
+  names every SSH key's file through here, for the SSH config and the Windows and Android key writers
+  alike, with the type and the item's title:
       {{- $file := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
 */ -}}
 {{- $type := .type -}}

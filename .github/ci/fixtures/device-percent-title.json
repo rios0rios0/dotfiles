@@ -1,0 +1,12 @@
+{
+  "id": "mock-device-percent-title-id",
+  "title": "Device: percent-title",
+  "fields": [
+    {
+      "id": "notesPlain",
+      "type": "STRING",
+      "label": "notesPlain",
+      "value": "ssh:laptop@50%off\npem:acme@50%off"
+    }
+  ]
+}

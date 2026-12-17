@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the Android SSH key writer, `run_after_android-001-create-ssh-keys.sh.tmpl`, which rewrote every key on every apply, left a new private key readable by everyone until its `chmod 600`, put each file name, which comes from a title, in a double-quoted string, and ended each key at a line `EOF`: it now saves both halves as the PEM writer saves its keys, through `.chezmoitemplates/lib-key-writer.sh`, under `umask 077`, through a temporary file renamed into place only when the file holds another key, the private key 600 and the public key 644 in a 700 `~/.ssh`, each file name single-quoted, and skips with a warning a key missing either half or holding the line that ends its here-document'
+time: '2026-12-16T22:30:03.398400483Z'

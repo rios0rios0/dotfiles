@@ -1,59 +1,51 @@
+{{- /* Android's SSH key writer, the twin of run_after_android-013-create-ssh-pems.sh.tmpl: see the comments in the script below. */ -}}
+{{- /* A device note that lists no ssh: entry it can save renders nothing, and chezmoi runs no script that renders empty. */ -}}
+{{- /* TODO: Try to find a way to use 1Password authentication to fetch SSH keys directly! */ -}}
+{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
+{{- $deviceNotes := "" -}}
+{{- range (onepassword (printf "Device: %s" .deviceName) "personal" $op.account).fields -}}
+{{-   if and (eq .label "notesPlain") (hasKey . "value") -}}
+{{-     $deviceNotes = .value -}}
+{{-   end -}}
+{{- end -}}
+{{- $keys := list -}}
+{{- range splitList "\n" $deviceNotes -}}
+{{-   $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+{{-   if eq $line.type "ssh" -}}
+{{-     $item := onepassword $line.title "Private" $op.account -}}
+{{- /* The file the SSH config's IdentityFile names, both keys, and why no platform saves them, the same on every one (lib-key-file.tmpl). */ -}}
+{{-     $key := includeTemplate "lib-key-file.tmpl" (dict "type" "ssh" "item" $item) | fromJson -}}
+{{-     if $key.skip -}}
+{{-       warnf "[android-ssh-keys] WARN: skipped \"%s\": %s" $item.title $key.skip -}}
+{{-     else -}}
+{{-       $keys = append $keys $key -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- if $keys -}}
 #!/data/data/com.termux/files/usr/bin/bash
 set -euo pipefail
 
-# define and prepare the .ssh folder
-sshFolder="$HOME/.ssh"
-mkdir -p "$sshFolder"
-chmod 700 "$sshFolder"
+# Writes each SSH key the device note lists (its `ssh:` entries) to ~/.ssh: the private key under the
+# name the SSH config's IdentityFile gives it on Android, `<name>.ssh` for the title `ssh:<name>`
+# (.chezmoitemplates/lib-key-file.tmpl), at 600, and the public key beside it with `.pub` added, at
+# 644, in a 700 ~/.ssh. A key is written only when its file does not hold it already, through the
+# writer .chezmoitemplates/lib-key-writer.sh, which prints no key. A key whose item leaves the note
+# stays: delete it by hand.
 
-# TODO: Try to find a way to use 1Password authentication to fetch SSH keys directly!
+{{ template "lib-key-writer.sh" }}
+start_key_writer android-ssh-keys
 
-{{- $deviceName := .deviceName -}}
-{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
+# Each name is single-quoted, and each key ends at the line CHEZMOI_SSH_KEY_END, which
+# lib-key-file.tmpl refuses inside a key: nothing in a title or a key reaches bash as code.
+{{- range $keys }}
 
-{{- warnf "[android-ssh-keys] fetching Device: %s..." $deviceName -}}
-{{- $deviceNotes := "" -}}
-{{- range (onepassword (printf "Device: %s" $deviceName) "personal" $op.account).fields -}}
-  {{- if and (eq .label "notesPlain") (hasKey . "value") -}}
-    {{- $deviceNotes = .value -}}
-  {{- end -}}
-{{- end -}}
-{{- range splitList "\n" $deviceNotes }}
-  {{- $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
-
-  {{- if eq $line.type "ssh" -}}
-    {{- $item := onepassword $line.title "Private" $op.account -}}
-    {{- /* The file the SSH config names as IdentityFile: the title without its `ssh:` (lib-item-file-name.tmpl). */ -}}
-    {{- $sshFile := includeTemplate "lib-item-file-name.tmpl" (dict "type" "ssh" "title" $item.title) | trim -}}
-    {{- /* A name that still holds a `:`, a `/` or a `\` names no file (lib-unsafe-file-name.tmpl): no code for it. */ -}}
-    {{- $unsafe := includeTemplate "lib-unsafe-file-name.tmpl" $sshFile | trim -}}
-    {{- if $unsafe -}}
-    {{-   warnf "[android-ssh-keys] WARN: skipped \"%s\": %s" $item.title $unsafe -}}
-    {{- else -}}
-    {{- warnf "[android-ssh-keys] creating keys for \"%s\"" $item.title -}}
-
-    {{- $f := dict -}}
-    {{- range $item.fields -}}
-      {{- if hasKey . "value" -}}
-        {{- $_ := set $f .label .value -}}
-      {{- end -}}
-    {{- end -}}
-    {{- $sshPrivateKey := index $f "private key" | trim }}
-    {{- $sshPublicKey := index $f "public key" | trim }}
-
-      sshKeyPath="$sshFolder/{{ $sshFile }}"
-
-      echo "[android-ssh-keys] creating private key: $sshKeyPath" >&2
-      cat << 'EOF' > "$sshKeyPath"
-{{ $sshPrivateKey }}
-EOF
-      chmod 600 "$sshKeyPath"
-
-      echo "[android-ssh-keys] creating public key: $sshKeyPath.pub" >&2
-      cat << 'EOF' > "$sshKeyPath.pub"
-{{ $sshPublicKey }}
-EOF
-      chmod 644 "$sshKeyPath.pub"
-    {{- end -}}
-  {{- end -}}
+sshFile={{ printf "'%s'" (.file | replace "'" "'\\''") }}
+save_key "$sshFile" 600 <<'CHEZMOI_SSH_KEY_END'
+{{ .privateKey }}
+CHEZMOI_SSH_KEY_END
+save_key "$sshFile.pub" 644 <<'CHEZMOI_SSH_KEY_END'
+{{ .publicKey }}
+CHEZMOI_SSH_KEY_END
 {{- end }}
+{{ end -}}
