@@ -8,10 +8,11 @@ set -euo pipefail
 # and Get-FileHash, Expand-Archive, Get-Acl and Get-AuthenticodeSignature fail: the OpenSSH install
 # stopped an apply there. CI runs no Windows PowerShell, so this reads the scripts. Each holds the
 # block below byte for byte, and nothing that runs comes before it: only blank lines, comments,
-# chezmoi template actions that print nothing, and a param() block whose defaults call no command,
-# since PowerShell evaluates those before the script's first line. The scripts are found by their
-# names, run_*.ps1 and run_*.ps1.tmpl anywhere in the repository, so a new one cannot be missed,
-# and finding none fails.
+# chezmoi template actions that print nothing, each alone on its line, and a param() block whose
+# defaults call no command, in any case, since PowerShell evaluates those before the script's first
+# line (an alias there is left to PSScriptAnalyzer's PSAvoidUsingCmdletAliases, in make lint). The
+# scripts are found by their names, run_*.ps1 and run_*.ps1.tmpl anywhere in the repository, so a
+# new one cannot be missed, and finding none fails.
 #
 # The run_once_ scripts that predate the block are the exception, pinned below by digest: adding
 # it would run each of them again on every Windows device. One that changes runs again anyway, so
@@ -71,15 +72,25 @@ module_path_problem() {
         echo "holds a module-path block that differs from the one every script holds"
         return 0
     fi
-    head -n "$((start - 1))" -- "$script" | awk '
+    head -n "$((start - 1))" -- "$script" | awk -v q="'" '
+        # one action alone on its line: one {{ and one }}, which ends the line
+        function alone(line) {
+            return gsub(/\{\{/, "&", line) == 1 && gsub(/\}\}/, "&", line) == 1 && line ~ /\}\}[[:space:]]*$/
+        }
         /^[[:space:]]*$/ || /^[[:space:]]*#/ { next }
-        # template actions that print nothing: comments, assignments, if, else, end, range, warnf
-        /^[[:space:]]*\{\{-?[[:space:]]*(\/\*|\$|if[[:space:]]|else|end|range[[:space:]]|warnf[[:space:]])/ { next }
+        # template actions that print nothing, each alone on its line: a comment, an assignment, if,
+        # else, end, range and warnf; any other, such as {{ $x }}, prints
+        /^[[:space:]]*\{\{-?[[:space:]]*\/\*.*\*\/[[:space:]]*-?\}\}[[:space:]]*$/ { next }
+        /^[[:space:]]*\{\{-?[[:space:]]*(\$[[:alnum:]_]+[[:space:]]*:?=|(if|range|warnf)[[:space:]]|else([[:space:]]|-?\}\})|end[[:space:]]*-?\}\})/ && alone($0) { next }
         !in_param && /^param[[:space:]]*\(/ { in_param = 1 }
         in_param {
+            # a command in any case, outside the strings that expand nothing: single-quoted ones,
+            # and double-quoted ones without a $
             code = $0
+            gsub(q "[^" q "]*" q, q q, code)
+            gsub(/"[^"$]*"/, "\"\"", code)
             sub(/#.*/, "", code)
-            if (code ~ /[A-Z][a-z]+-[A-Z][A-Za-z]+/) {
+            if (code ~ /[[:alpha:]]+-[[:alpha:]]+/) {
                 print "calls a command in its param() block, before the module path is set: " $0
                 exit
             }
@@ -124,22 +135,42 @@ expect_problem() {
 fixtures="$TMP/fixtures"
 mkdir -p "$fixtures"
 
-# given a script whose block follows its param() block, whose default calls no command
+# given a script whose block follows its param() block, whose defaults call no command and hold
+# hyphens only in strings that expand nothing
 # when script_problem reads it / then it has no problem
 {
-    printf '# header\n\nparam(\n'
-    printf '    [string]$Folder = $(if ($env:LOCALAPPDATA) { [System.IO.Path]::Combine($env:LOCALAPPDATA, "x") }) # Join-Path in a comment\n'
-    printf ')\n\n'
+    cat <<'EOF'
+# header
+
+param(
+    [string]$Prefix = 'pwsh-path', # a hyphen in a string runs nothing
+    [string]$Label = "Win32-OpenSSH preview-build",
+    [string]$Folder = $(if ($env:LOCALAPPDATA) { [System.IO.Path]::Combine($env:LOCALAPPDATA, "x") }) # Join-Path in a comment
+)
+
+EOF
     cat "$BLOCK"
     printf '\nGet-FileHash -LiteralPath $Folder\n'
 } >"$fixtures/after-param.ps1"
-expect_problem "a block after a param() block whose default calls no command" "$fixtures/after-param.ps1" ""
+expect_problem "a block after a param() block whose defaults call no command" "$fixtures/after-param.ps1" ""
 
-# given a template whose block follows template actions that print nothing
+# given a template whose block follows template actions that print nothing, each alone on its line,
+# a comment and a raw string among them holding braces
 # when script_problem reads it / then it has no problem
 {
-    printf '{{- /* a comment */ -}}\n{{- $keys := list -}}\n{{- range .items -}}\n{{-   if .ok -}}\n'
-    printf '{{-     warnf "skipped %%s" .name -}}\n{{-   else -}}\n{{-   end -}}\n{{- end -}}\n{{- if $keys -}}\n'
+    cat <<'EOF'
+{{- /* a comment holding }} and {{ */ -}}
+{{- $keys := list -}}
+{{- $singleQuotes := `['\x{2018}-\x{201B}]` -}}
+{{- range .items -}}
+{{-   if .ok -}}
+{{-     warnf "skipped %s" .name -}}
+{{-   else -}}
+{{-     $keys = append $keys . -}}
+{{-   end -}}
+{{- end -}}
+{{- if $keys -}}
+EOF
     cat "$BLOCK"
     printf '\n{{ template "lib-key-writer.ps1" }}\n{{ end -}}\n'
 } >"$fixtures/after-actions.ps1.tmpl"
@@ -162,6 +193,21 @@ expect_problem "code before the block" "$fixtures/code-first.ps1" 'runs code bef
 expect_problem "a param() default that calls a command" "$fixtures/param-command.ps1" \
     'calls a command in its param() block, before the module path is set:'
 
+# given param() defaults that call a command in lower case, and inside an expandable string
+# when script_problem reads them / then each default is named
+{
+    printf 'param(\n    [string]$Folder = $(if ($env:LOCALAPPDATA) { join-path $env:LOCALAPPDATA "x" })\n)\n\n'
+    cat "$BLOCK"
+} >"$fixtures/param-lowercase.ps1"
+expect_problem "a param() default that calls a command in lower case" "$fixtures/param-lowercase.ps1" \
+    'calls a command in its param() block, before the module path is set:'
+{
+    printf 'param(\n    [string]$Folder = "$(Join-Path $env:LOCALAPPDATA x)"\n)\n\n'
+    cat "$BLOCK"
+} >"$fixtures/param-string.ps1"
+expect_problem "a param() default that calls a command inside an expandable string" "$fixtures/param-string.ps1" \
+    'calls a command in its param() block, before the module path is set:'
+
 # given a template that prints an included template before its block
 # when script_problem reads it / then the action is named
 {
@@ -170,6 +216,21 @@ expect_problem "a param() default that calls a command" "$fixtures/param-command
 } >"$fixtures/template-first.ps1.tmpl"
 expect_problem "a template action that prints before the block" "$fixtures/template-first.ps1.tmpl" \
     'runs code before the module path is set: {{ template "lib-key-writer.ps1" }}'
+
+# given templates that print a value, and text beside an action on its line, before the block
+# when script_problem reads them / then each line is named
+{
+    printf '{{- $x := "y" -}}\n{{ $x }}\n'
+    cat "$BLOCK"
+} >"$fixtures/value-first.ps1.tmpl"
+expect_problem "a template action that prints a value before the block" "$fixtures/value-first.ps1.tmpl" \
+    'runs code before the module path is set: {{ $x }}'
+{
+    printf '{{- if .x }}text{{ end -}}\n'
+    cat "$BLOCK"
+} >"$fixtures/text-first.ps1.tmpl"
+expect_problem "text beside a template action before the block" "$fixtures/text-first.ps1.tmpl" \
+    'runs code before the module path is set: {{- if .x }}text{{ end -}}'
 
 # given a script without the block, and one whose block was changed
 # when script_problem reads them / then each is caught
