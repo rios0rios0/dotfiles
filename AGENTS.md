@@ -112,6 +112,7 @@ that way:
 | `opencode` | OpenCode V2: the render on both platforms, the provider, the MCP shape, the reference |
 | `tailscale` | tailscale-up on bare metal and on WSL (Windows' client): the quiet pass, the login, sharing the model's server, the ocode web UI and the Atuin server |
 | `atuin` | Atuin: the pinned install, the client config per device, zsh after Oh My Zsh, the server's pin and port, zsh-histdb's removal, the login (Termux's key file first) and the one-time history import on apply |
+| `shell-history` | what keeps a credential out of the shell history: the list in `.chezmoidata/shell-history.yaml` as Atuin's `history_filter` and `.zshrc`'s `zshaddhistory` hook render it on both platforms, `secrets_filter` on, `HIST_IGNORE_SPACE` set after Oh My Zsh; commands that carry a credential refused and ordinary ones kept, through the hook in a bare zsh, an interactive zsh's history file and the pinned Atuin itself, with `secrets_filter` and without it (CI installs Atuin; a workstation without it skips that part) |
 | `wsl-systemd` | systemd on WSL: the /etc/wsl.conf merge, the restart messages, installers that wait for it |
 | `statusline` | Claude Code status line: with and without a login, no refresh without one, the token off argv |
 | `claude-lsp` | language servers and their plugins: pins, the npm servers' prefix and links, a new NVM default, order, the regular profile, the first apply |
@@ -1918,6 +1919,7 @@ database the repository carried as encrypted files that nothing ever committed a
 | Login, on every apply | `run_after_linux-016-login-atuin.sh.tmpl`, `run_after_android-009-login-atuin.sh.tmpl` |
 | zsh-histdb's history, once | `run_after_linux-017-import-atuin-history.sh.tmpl`, `run_after_android-010-import-atuin-history.sh.tmpl` |
 | What the four share | `.chezmoitemplates/lib-atuin-account.sh` (`[atuin]` prefix) |
+| Commands kept out of the history | `.chezmoidata/shell-history.yaml`, read by the client settings (`history_filter`) and by `dot_zshrc.tmpl` (a `zshaddhistory` hook) |
 
 **Keep these:**
 
@@ -1993,12 +1995,29 @@ database the repository carried as encrypted files that nothing ever committed a
     is Atuin's own (`atuin config get --resolved key_path`), and a rename puts the file there,
     which Android allows. Linux leaves the file to Atuin. Drop it once Termux's package carries a
     fix.
+18. **No credential reaches either history.** A command typed with a leading space reaches neither:
+    zsh drops it (`HIST_IGNORE_SPACE`, which Oh My Zsh's `lib/history.zsh` sets too, spelled out
+    after it), and Atuin skips it by itself. `secrets_filter` stays on, but it knows a token only by
+    its format (GitHub's, AWS's, npm's and more), never a password or a key known by where it sits.
+    `.chezmoidata/shell-history.yaml` lists patterns for those -- an option such as `--password x`,
+    `-p` after a registry's `login`, an `Authorization` or another credential's header, an
+    assignment such as `GITHUB_TOKEN=x`, a URL's password, curl's `-u user:x`, OpenSSL's `pass:x`
+    -- and Atuin's `history_filter` and a `zshaddhistory` hook in `.zshrc`, which keeps the same
+    commands out of `~/.zsh_history`, both read that one list. A pattern matches a literal value
+    alone: a value that starts with `$`, a backtick, `<`, `{` or `-` names where the secret is, and
+    the command is kept. Two engines read every pattern, Rust's regex crate and the C library's
+    POSIX expressions (bionic's on Termux), so each is written in what both read alike, as the
+    file's header says, and a new one comes with commands it must refuse and commands it must keep
+    in `test-shell-history.sh`. Nothing here removes what either history recorded before:
+    `atuin history prune` deletes, on every device, the entries the filters refuse now
+    (`--dry-run` lists them), while the server keeps their encrypted originals (see "What the
+    server sees" in `.docs/atuin-sync.md`); `~/.zsh_history` and `~/.histdb` change only by hand.
 
 `make test ONLY=atuin` covers 2 and 4 to 17, and the pinned install against a stubbed `curl`, with
 the login and the import run against stubbed `atuin` and `op` and a zsh-histdb database built with
 `sqlite3`; `make test ONLY=tailscale` covers the share on the server's device alone;
 `make test ONLY=chezmoiignore` the platforms; `make test ONLY=script-order` that the login comes before the
-import.
+import; `make test ONLY=shell-history` covers 18 through zsh and the pinned Atuin itself.
 
 ## systemd on WSL (Turned On by chezmoi)
 

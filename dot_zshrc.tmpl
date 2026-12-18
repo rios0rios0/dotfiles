@@ -217,6 +217,38 @@ for _guarded in rm cp mv; do
 done
 unset _guarded
 
+###### Shell History: Kept Free of Credentials ##########################################################################
+# A command typed with a leading space reaches no history: zsh drops it (HIST_IGNORE_SPACE, which
+# Oh My Zsh's lib/history.zsh sets too, spelled out here so that no edit there turns it off
+# unnoticed) and Atuin skips it by itself. A command whose text carries a credential -- a password,
+# token or key given as an option, in a header, in an assignment or in a URL -- is kept out of
+# ~/.zsh_history by the hook below and out of Atuin by its history_filter, both from the one list in
+# .chezmoidata/shell-history.yaml. See CLAUDE.md, "Shell History (Atuin)", 18.
+setopt HIST_IGNORE_SPACE
+typeset -ga _dotfiles_history_secret_patterns=(
+{{- range .shellHistory.secretFilters }}
+  '{{ .pattern | replace "'" "'\\''" }}' # {{ .name }}
+{{- end }}
+)
+# zsh runs a zshaddhistory hook before it saves a line, and status 1 keeps the line out of both the
+# history list and the file: it lingers until the next command, as a line with a leading space
+# does. The match variables are local, so nothing of the line stays in the shell. The hook is added
+# only when zsh's regex module loads; without it every `=~` would print an error.
+_dotfiles_history_secret_filter() {
+  emulate -L zsh
+  setopt no_case_match
+  local MATCH MBEGIN MEND pattern
+  local -a match mbegin mend
+  for pattern in "${_dotfiles_history_secret_patterns[@]}"; do
+    [[ $1 =~ $pattern ]] && return 1
+  done
+  return 0
+}
+if zmodload zsh/regex 2>/dev/null; then
+  autoload -Uz add-zsh-hook
+  add-zsh-hook zshaddhistory _dotfiles_history_secret_filter
+fi
+
 ###### Shell History (Atuin) ############################################################################################
 # Atuin records every command and syncs it, end-to-end encrypted, with the server
 # .chezmoidata/atuin.yaml names. Its init binds Ctrl-R and the up arrow to its search and puts itself
