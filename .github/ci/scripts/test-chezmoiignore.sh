@@ -259,6 +259,11 @@ check_platform "$LINUX_OS" --include-line ".config/git/allowed_signers"
 check_platform "$WINDOWS_OS" --ignore-line ".config/git/allowed_signers"
 check_platform "$ANDROID_OS" --ignore-line ".config/git/allowed_signers"
 
+# The Chrome DevTools MCP launcher serves the browser group of MCP servers, which only Linux gets.
+check_platform "$LINUX_OS" --include-line ".local/bin/chrome-devtools-mcp-launch"
+check_platform "$WINDOWS_OS" --ignore-line ".local/bin/chrome-devtools-mcp-launch"
+check_platform "$ANDROID_OS" --ignore-line ".local/bin/chrome-devtools-mcp-launch"
+
 # Atuin's client config: every zsh records its history through Atuin, on Linux and Termux alike;
 # Windows runs no zsh.
 check_platform "$LINUX_OS" --include-line ".config/atuin"

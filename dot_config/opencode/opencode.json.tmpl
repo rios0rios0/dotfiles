@@ -35,7 +35,7 @@
 {{- if eq .chezmoi.os "linux" }}
       "chrome-devtools": {
         "type": "local",
-        "command": ["npx", "-y", "chrome-devtools-mcp@1.10.1", "--executable-path", "/opt/google/chrome/chrome", "--headless", "--isolated", "--redact-network-headers", "--no-usage-statistics", "--no-performance-crux"],
+        "command": ["chrome-devtools-mcp-launch", "npx", "-y", "chrome-devtools-mcp@1.10.1", "--executable-path", "/opt/google/chrome/chrome", "--isolated", "--redact-network-headers", "--no-usage-statistics", "--no-performance-crux"],
         "environment": { "CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS": "1" },
         "disabled": false
       },

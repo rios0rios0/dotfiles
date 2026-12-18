@@ -103,6 +103,19 @@ else
     fail "unexpected chrome-devtools entry: $(jq -c '.mcp.servers["chrome-devtools"]' "$TMP/linux.json")"
 fi
 
+# given the Linux render
+# when chrome-devtools' command is read
+# then the launcher starts the pinned command and decides --headless per session, so the
+# command carries none of its own
+cmd="$(jq -c '.mcp.servers["chrome-devtools"].command' "$TMP/linux.json")"
+if [[ "$(jq -r '.[0]' <<<"$cmd")" == "chrome-devtools-mcp-launch" &&
+    "$(jq -r '.[1]' <<<"$cmd")" == "npx" &&
+    "$(jq -r 'index("--headless")' <<<"$cmd")" == "null" ]]; then
+    pass "chrome-devtools starts through the launcher, with no --headless of its own"
+else
+    fail "unexpected chrome-devtools command: $cmd"
+fi
+
 # given either platform
 # when every MCP server is checked
 # then none carries an env key

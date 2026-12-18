@@ -110,6 +110,7 @@ that way:
 | `sentry-setup` | the Sentry CLI setup scripts: the version floor sentry-ds needs, the upgrade, failing until it holds |
 | `local-llm` | the local model server: its settings, the window its unit allocates, the installer's gate |
 | `opencode` | OpenCode V2: the render on both platforms, the provider, the MCP shape, the reference |
+| `chrome-devtools-launch` | the Chrome DevTools MCP launcher: `--headless` only without a display, every argument passed through, nothing on stdout |
 | `tailscale` | tailscale-up on bare metal and on WSL (Windows' client): the quiet pass, the login, sharing the model's server, the ocode web UI and the Atuin server |
 | `atuin` | Atuin: the pinned install, the client config per device, zsh after Oh My Zsh, the server's pin and port, zsh-histdb's removal, the login (Termux's key file first) and the one-time history import on apply |
 | `shell-history` | what keeps a credential out of the shell history: the list in `.chezmoidata/shell-history.yaml` as Atuin's `history_filter` and `.zshrc`'s `zshaddhistory` hook render it on both platforms, `secrets_filter` on, `HIST_IGNORE_SPACE` set after Oh My Zsh; commands that carry a credential refused and ordinary ones kept, through the hook in a bare zsh, an interactive zsh's history file and the pinned Atuin itself, with `secrets_filter` and without it (CI installs Atuin; a workstation without it skips that part) |
@@ -595,17 +596,29 @@ Windows gets no `~/.claude.json` at all: Claude Code is no longer installed ther
    published from GitHub Actions with SLSA provenance and bundles every dependency, so a pinned
    version is one attested tarball, while `@latest` runs whatever was published last at each
    session start. Bump the pin by hand; the next apply prints `[mcp-servers] set chrome-devtools`.
-5. **Chrome DevTools runs a throwaway, headless browser.** Each flag answers a failure or a leak:
+5. **Chrome DevTools runs a throwaway browser, shown wherever there is a display.** It starts
+   through `dot_local/bin/executable_chrome-devtools-mcp-launch`, which adds `--headless` when
+   neither `DISPLAY` nor `WAYLAND_DISPLAY` is set and passes the rest through untouched: the
+   configs are rendered at apply, which cannot know whether a later session has a display. Each
+   flag answers a failure or a leak:
 
    | Flag | Why |
    |------|-----|
    | `--isolated` | A temporary profile per session. The default profile admits one browser, so a second concurrent session would fail, and logins would carry across projects |
-   | `--headless` | No display needed, so tmux, SSH and the tailnet work as a WSLg desktop does |
+   | `--headless`, from the launcher only without a display | A headed Chrome cannot start without one, so tmux, SSH and the tailnet stay headless, while a WSLg desktop shows the window: a page can be watched, and signed in to by hand |
    | `--executable-path /opt/google/chrome/chrome` | Google's package, from `run_onchange_after_linux-011-setup-chrome.sh`. Left to search, Puppeteer on WSL goes on to Windows' Chrome through `cmd.exe` and cannot drive it |
    | `--redact-network-headers` | Every header outside DevTools' allowlist reads `<redacted>` -- `Authorization` and cookies, but custom `X-` headers too -- so the app's credentials stay out of the transcript. Response bodies are not redacted |
    | `--no-usage-statistics`, `--no-performance-crux`, `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS` | Its three calls home: usage statistics to Google (on by default), page URLs to the CrUX API, and a daily npm check that a pin turns into noise |
 
-   It is Linux only: Termux has no supported Chrome, and Windows gets no MCP servers. It drives
+   A session inherits its display from where it started, so a tmux server started on the desktop
+   opens the window there even when attached over SSH. A display that is set but gone -- a tmux
+   server on bare metal that outlived its desktop session -- keeps Chrome from starting at all,
+   where `--headless` used to work: start Claude Code there with `DISPLAY` and `WAYLAND_DISPLAY`
+   unset.
+
+   OpenCode's `dot_config/opencode/opencode.json.tmpl` carries the same command, through the same
+   launcher. It is Linux only: Termux has no supported Chrome, and Windows gets no MCP servers
+   (`.chezmoiignore` keeps the launcher off both). It drives
    Google's package rather than Kali's `chromium`, which trailed the stable channel by five
    releases when this was written -- this is the browser Claude points at pages nobody vetted.
 6. **Removing a server is explicit.** The merge never touches a server it does not manage, so a
@@ -617,9 +630,9 @@ Windows gets no `~/.claude.json` at all: Claude Code is no longer installed ther
    2026-10-14 in favour of their CLIs, and `dot_claude/modify_settings.json` retires the
    `mcp__github__*` rule that pre-approved the first one's tools on Android.
 
-To watch the browser or read the redacted headers in one project, add a server of the same name
-at local scope there, keeping the rest of the flags:
-`claude mcp add --scope local chrome-devtools -- npx -y chrome-devtools-mcp@1.10.1 --executable-path /opt/google/chrome/chrome --isolated --no-usage-statistics --no-performance-crux`.
+To read the redacted headers in one project, add a server of the same name at local scope there,
+keeping the rest of the flags:
+`claude mcp add --scope local chrome-devtools -- chrome-devtools-mcp-launch npx -y chrome-devtools-mcp@1.10.1 --executable-path /opt/google/chrome/chrome --isolated --no-usage-statistics --no-performance-crux`.
 Local scope replaces the user-scope entry whole, and it lives under the project's key in
 `~/.claude.json`, which the merge never writes. `/mcp` switches a server off per project, a
 choice Claude Code also keeps there, so an apply leaves it alone.
@@ -639,7 +652,8 @@ choice Claude Code also keeps there, so an apply leaves it alone.
   offers.
 
 `make test ONLY=modify-scripts` covers what each platform gets, that mcp-hub receives the same list,
-invariants 1 and 2 across every platform, and the retirements in 6.
+invariants 1 and 2 across every platform, the launcher in 5, and the retirements in 6;
+`make test ONLY=chrome-devtools-launch` covers the launcher itself.
 
 ## Claude Code Language Servers
 

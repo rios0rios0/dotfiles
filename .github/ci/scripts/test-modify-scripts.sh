@@ -190,6 +190,22 @@ mcp_keeps_the_browser_on_linux() {
     [[ "$(jq -c "$SERVER_NAMES" <<<"$out")" = '["context7"]' ]]
 }
 
+mcp_decides_headless_at_launch() {
+    # given no ~/.claude.json on Linux
+
+    # when
+    local server
+    server=$(apply_modify_template modify_dot_claude.json .claude.json "" "${LINUX[@]}" |
+        jq -c '.mcpServers["chrome-devtools"]') || return 1
+
+    # then: the launcher starts the pinned command, adding --headless only in a session with no
+    # display, so the configured arguments carry none of their own
+    [[ "$(jq -r '.command' <<<"$server")" = "chrome-devtools-mcp-launch" ]] &&
+        [[ "$(jq -r '.args[0]' <<<"$server")" = "npx" ]] &&
+        [[ "$(jq -r '.args[2] | startswith("chrome-devtools-mcp@")' <<<"$server")" = "true" ]] &&
+        [[ "$(jq -r '.args | index("--headless")' <<<"$server")" = "null" ]]
+}
+
 mcp_sets_only_remote_servers_on_android() {
     # given an Android machine with a server the user added
 
@@ -622,6 +638,8 @@ else
     run_case "claude.json: removes a retired server only on a platform it was set on" \
         mcp_retires_only_what_the_platform_had
     run_case "claude.json: gives Chrome DevTools to Linux only" mcp_keeps_the_browser_on_linux
+    run_case "claude.json: starts Chrome DevTools through the launcher that decides --headless" \
+        mcp_decides_headless_at_launch
     run_case "claude.json: sets only the remote servers on Android" mcp_sets_only_remote_servers_on_android
     run_case "mcphub servers.json: gets the same servers as claude.json on Android, retirements included" \
         mcphub_uses_the_same_servers

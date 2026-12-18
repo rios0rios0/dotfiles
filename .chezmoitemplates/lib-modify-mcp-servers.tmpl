@@ -36,16 +36,19 @@
 }`) -}}
 {{- /* Chrome DevTools drives the Google Chrome that run_onchange_after_linux-011-setup-chrome.sh
        installs, so it is Linux only. Pinned rather than @latest: npx would otherwise run
-       whatever was published last at every session start. */ -}}
+       whatever was published last at every session start. It starts through
+       ~/.local/bin/chrome-devtools-mcp-launch, which adds --headless only when the session has
+       no display, so a desktop shows the browser while tmux, SSH and the tailnet keep a
+       headless one; every other flag is here. */ -}}
 {{- $_ := set $groups "browser" (fromJson `{
   "chrome-devtools": {
     "type": "stdio",
-    "command": "npx",
+    "command": "chrome-devtools-mcp-launch",
     "args": [
+      "npx",
       "-y",
       "chrome-devtools-mcp@1.10.1",
       "--executable-path", "/opt/google/chrome/chrome",
-      "--headless",
       "--isolated",
       "--redact-network-headers",
       "--no-usage-statistics",

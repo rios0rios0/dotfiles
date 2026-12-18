@@ -61,6 +61,12 @@ AppData
 .config/git/allowed_signers
 {{- end }}
 
+{{- /* The Chrome DevTools MCP server's launcher (it decides --headless per session) serves the
+     browser group of .chezmoitemplates/lib-modify-mcp-servers.tmpl, which only Linux gets. */ -}}
+{{- if ne .chezmoi.os "linux" }}
+.local/bin/chrome-devtools-mcp-launch
+{{- end }}
+
 {{- /* Linux features ship systemd user units, each gated on what it serves. .config/systemd
      itself is ignored only when none applies, so that Windows, Android and a machine with no use
      for any of them never get an empty ~/.config/systemd/user. */ -}}

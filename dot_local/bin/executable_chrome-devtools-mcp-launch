@@ -1,0 +1,21 @@
+#!/bin/sh
+# Starts the Chrome DevTools MCP server, deciding one flag at launch: `--headless` is added only
+# when the session has no display. A headed Chrome cannot start without one -- tmux, SSH and the
+# tailnet have none, so there the browser stays headless -- while a desktop session (WSLg) gets a
+# window to watch the pages in and sign in through. chezmoi renders the configs at apply, which
+# cannot know whether a later session will have a display, so the check runs here.
+#
+# `~/.claude.json` and OpenCode's config pass the whole command after this script's name, the
+# pinned version and every other flag included ("MCP Servers" in the dotfiles' AGENTS.md), so it
+# changes nothing else. It never writes to stdout: that is the MCP server's protocol channel.
+
+if [ "$#" -eq 0 ]; then
+    echo "usage: chrome-devtools-mcp-launch <command> [args...]" >&2
+    exit 64
+fi
+
+if [ -z "${DISPLAY:-}" ] && [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    set -- "$@" --headless
+fi
+
+exec "$@"
