@@ -1,0 +1,8 @@
+{
+  "id": "fixturedesktopnote00000003",
+  "title": "ssh:desktop@notes",
+  "category": "SECURE_NOTE",
+  "fields": [
+    {"id": "notesPlain", "type": "STRING", "label": "notesPlain", "value": "fixture-key-placeholder"}
+  ]
+}

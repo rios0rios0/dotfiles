@@ -1,0 +1,8 @@
+{
+  "title": "ssh:desktop@no-id",
+  "category": "SSH_KEY",
+  "fields": [
+    {"id": "public_key", "label": "public key", "value": "ssh-ed25519 fixture-public-key-placeholder desktop@no-id"},
+    {"id": "private_key", "label": "private key", "value": "stub-private-key-for-ci-testing"}
+  ]
+}

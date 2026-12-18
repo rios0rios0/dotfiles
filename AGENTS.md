@@ -142,6 +142,7 @@ that way:
 | `install-openssh-windows` | the Win32-OpenSSH install: the pinned ZIP and the signatures checked first, an install with the pinned `ssh.exe` left alone, the whole-folder swap, an install in use left whole, the rollback, each failure leaving nothing behind and stopping the apply, nothing of the ZIP's run and no service touched (needs pwsh) |
 | `ssh-known-hosts-windows` | the git hosts' keys added to `~\.ssh\known_hosts` on Windows, which WSL's `ssh.exe` reads and writes too: a file that holds keys left byte for byte, CRLF and all, a missing folder and file created, the five git hosts and three port-443 endpoints scanned with `accept-new` and public-key authentication off, a key ssh refused named with the `ssh-keygen -R` that removes it, nothing scanned when dot-sourced (needs pwsh) |
 | `ssh-config` | the SSH config Windows and Android render, from two SSH keys and two PEM hosts whose titles hold spaces, an SSH key and two PEM hosts with standard titles, one still of the old shape ending in `.PEM`, titled the new way and the old way, a PEM host whose title holds a single quote and a command substitution, an SSH key and a PEM host whose titles hold a `%` and whose keys hold what PowerShell would expand, and keys no writer saves (a `:` or a `/` in a name, an empty key, a key holding its here-document's end): the PEM header and each PEM host's `Host` on lines of their own, no host and a warning for a key no writer saves, no key with the extension twice, a `:` in its path or a `%` not written `%%`, both shapes naming the key files main named, what the system `ssh -G` reads of the file (each PEM host's hostname, user and key, a key path with a space whole) and the files OpenSSH opens, read from `ssh -v`; the Windows writers' `Save-KeyFile` lines, each a literal name without a `:` and a base64 key, and both writers in a sandbox home (under pwsh, which a workstation without it skips and CI fails): exactly the files OpenSSH opens, each the key and one LF newline byte for byte, a second run that writes and prints nothing, a changed key written again, a folder where a key goes refused with nothing left behind; both Android writers under bash in a sandbox home: the files OpenSSH opens and each SSH key's public key, private keys and PEM keys 600 and public keys 644 in a 700 `~/.ssh`, each the key and one newline, one message per file written, a second run that writes and prints nothing, a changed key written again, a key or `~/.ssh` opened or closed to others put right without a rewrite, a folder where a key goes refused with nothing left behind; no key in any output, no PEM writer at all for a note with no PEM key it can save; and every SSH and PEM key writer skipping, with a warning, a key whose file name would hold a `:` or a `/` |
+| `ssh-agent-config` | the 1Password SSH agent's config Windows renders from the device note's `ssh:` lines: its SSH Key items by ID, in the note's order, each once, byte for byte, with a Secure Note and an SSH Key item without an ID under `ssh:` left out, and the PEM and GPG lines; each key offered and each item left out named; every line a comment, a blank line, `[[ssh-keys]]` or its one item; the same file, with CRLF line endings and no other CR, from a checkout under `core.autocrlf`; nothing at all, with a warning, for a note that lists no key the agent can offer; and a real apply in a sandbox home writing the file, then deleting it once the note lists no such key |
 | `item-names` | how a device note names its items ("Item names"): the parser's reading of each line, the old shape's in any case; the file each title gives, never with its type; the names no key file may have, holding a `:`, a `/` or a `\`, a character no Windows file name may hold or a `${`, and a `%` and a `$` allowed; the warning about the old shape, once a line, from its script alone (a real apply in a sandbox), the new title it names keeping the item's files; every template that reads the note rendering the same bytes for the same items titled either way; and the Android SSH writer's file names, with no title in the GPG import |
 | `gpg-import` | the GPG import against a mock 1Password and a recording `gpg`: each key in a 600 file of a 700 `mktemp` folder and its password on file descriptor 3, both whole, a password holding quotes, `$`, a backtick, a backslash and a command substitution, never on `gpg`'s command line; no key or password outside the script's here-documents and no title in it; the folder gone afterwards, also when `gpg` fails, and `~/.gpg` left alone; nothing secret printed; an empty key, or one whose key or password holds its here-document's end, skipped with a warning, and no script for a note with no key to import |
 | `home-agents` | the home guide (~/AGENTS.md): each platform's guide, its own writer, the writers in a sandbox home (Windows' under pwsh, skipped without it), no ~/CLAUDE.md |
@@ -249,7 +250,7 @@ Templates fetch this note (cached by chezmoi across all template files), read ea
 
 | Prefix | Storage | Consumer |
 |--------|---------|----------|
-| `ssh`  | `notesPlain` entry referencing SSH Key item in `Private` vault | Chezmoi templates |
+| `ssh`  | `notesPlain` entry referencing SSH Key item in `Private` vault | Chezmoi templates, among them, on Windows, the 1Password SSH agent's own config, which offers these keys alone (see "The 1Password Agent Offers the Device's Keys Alone (Windows)") |
 | `gpg`  | `notesPlain` entry referencing Secure Note in `Private` vault | Chezmoi templates |
 | `pem`    | `notesPlain` entry referencing Secure Note in `Private` vault | Chezmoi templates |
 | `docker` | `notesPlain` entry referencing a Docker registry item in `Private` vault: `username` and `credential`, or `identitytoken` alone, and optionally `registry name`, which defaults to the registry the item's title gives | `dot_docker/config.json.tmpl` |
@@ -504,7 +505,7 @@ All scripts and templates use a standardized `[prefix]` logging format to stderr
 | PowerShell (`.ps1`) | `Write-Host "[prefix] message"` |
 | Modify-templates (JSON `modify_*`) | `warnf "[prefix] message"`, only when the file actually changes |
 
-Existing prefixes: `gitconfig`, `ssh-config`, `allowed-signers`, `authorized-keys`, `docker-config`, `wakatime`, `npmrc`, `aws`, `azure`, `android-ssh-keys`, `android-pem-keys`, `linux-gpg-keys`, `windows-ssh-keys`, `windows-pem-keys`, `wrapper`, `op-wrapper`, `gh-wrapper`, `acli-wrapper`, `golangci-lint-wrapper`, `claude-wrapper`, `export-key`, `clone-tools`, `configure-deps`, `ssh-known-hosts`, `copy-appdata`, `termux-config`, `fonts`, `kube-config`, `mcp-servers`, `claude-trust`, `claude-settings`, `claude-code-patch`, `ggshield-auth`, `ggshield-hook`, `jetbrains-themes`, `acli`, `send`, `credentials`, `workspaces`, `dev-toolkit`, `aws-cli`, `azure-cli`, `golangci-lint`, `sync-repo`, `install-deps`, `remove-deps`, `tmp-modcache`, `sentry-setup`, `claude-exec-shim`, `musl-loader`, `clipshot`, `ssh-agent-bridge`, `rustdesk`, `chezmoi-config`, `ollama`, `tailscale`, `chrome`, `claude-lsp`, `wsl-systemd`, `omniroute-backup`, `omniroute-restore`, `omniroute-stack`, `top-size`, `ocode`, `rebuild-ocode`, `wslconfig`, `aifiles`, `atuin`, `docker-settings`, `secrets-backup`, `secrets-restore`, `secrets-sync`, `home-agents`, `wsl-move`, `git-identities`, `armoury-crate`, `powerpanel`, `pwsh-path`, `openssh`, `openssh-link`, `item-names`, `age-pqc`
+Existing prefixes: `gitconfig`, `ssh-config`, `ssh-agent-config`, `allowed-signers`, `authorized-keys`, `docker-config`, `wakatime`, `npmrc`, `aws`, `azure`, `android-ssh-keys`, `android-pem-keys`, `linux-gpg-keys`, `windows-ssh-keys`, `windows-pem-keys`, `wrapper`, `op-wrapper`, `gh-wrapper`, `acli-wrapper`, `golangci-lint-wrapper`, `claude-wrapper`, `export-key`, `clone-tools`, `configure-deps`, `ssh-known-hosts`, `copy-appdata`, `termux-config`, `fonts`, `kube-config`, `mcp-servers`, `claude-trust`, `claude-settings`, `claude-code-patch`, `ggshield-auth`, `ggshield-hook`, `jetbrains-themes`, `acli`, `send`, `credentials`, `workspaces`, `dev-toolkit`, `aws-cli`, `azure-cli`, `golangci-lint`, `sync-repo`, `install-deps`, `remove-deps`, `tmp-modcache`, `sentry-setup`, `claude-exec-shim`, `musl-loader`, `clipshot`, `ssh-agent-bridge`, `rustdesk`, `chezmoi-config`, `ollama`, `tailscale`, `chrome`, `claude-lsp`, `wsl-systemd`, `omniroute-backup`, `omniroute-restore`, `omniroute-stack`, `top-size`, `ocode`, `rebuild-ocode`, `wslconfig`, `aifiles`, `atuin`, `docker-settings`, `secrets-backup`, `secrets-restore`, `secrets-sync`, `home-agents`, `wsl-move`, `git-identities`, `armoury-crate`, `powerpanel`, `pwsh-path`, `openssh`, `openssh-link`, `item-names`, `age-pqc`
 
 ## Dependency Lifecycle (Removal Is Explicit)
 
@@ -2149,6 +2150,63 @@ fails with `Couldn't get agent socket`. Windows' own Git keeps 1Password's `op-s
 found with `lookPath` -- the Store build's alias is on `PATH` -- and otherwise under Program Files
 or in the per-user install, whichever exists. `make test ONLY=template-render` covers each
 platform's signer and allowed-signers file.
+
+## The 1Password Agent Offers the Device's Keys Alone (Windows)
+
+Without a config of its own, 1Password's SSH agent offers every SSH Key item in the default vaults
+(Personal, Private or Employee) of every account the app is signed in to, to any host that asks. The
+SSH config pins one key per git host (`IdentitiesOnly`), but every other host was offered all 13
+keys the agent held on 2026-12-15, seven of which no device note lists, one of them from another
+account. `AppData/Local/1Password/config/ssh/agent.toml.tmpl` therefore writes the agent's own
+config, `%LOCALAPPDATA%\1Password\config\ssh\agent.toml`, from the device note's `ssh:` lines, so
+the agent offers that device's keys and no other, in the note's order. WSL needs nothing of its own:
+its `ssh` and git run Windows' `ssh.exe`, and the bridge (see "SSH Agent Bridge (WSL)") relays the
+same agent.
+
+What 1Password's page on the file ("SSH agent config file", in its developer documentation) says the
+agent does decides how the file is written:
+
+| The agent | So |
+|-----------|----|
+| Reads a file that exists as the whole list, "even if the agent config file is empty" | A note that lists no key the agent can offer renders nothing, which chezmoi reads as no file: it writes none, and deletes one an earlier apply wrote. No file is the agent's default, never "offer no keys" |
+| "Will stop running" on a file with an error, which it reports in the app's Developer settings alone | Every line is a comment, a blank line, `[[ssh-keys]]` or `item = "<ID>"`, and an item whose ID holds anything but letters, digits, `-` and `_` is left out with a warning, so no value ever needs escaping |
+| Ignores an entry that matches no SSH Key item, an archived or a deleted one included | An `ssh:` line whose item is not an SSH Key item is left out with a warning |
+| Offers its keys in the order of the `[[ssh-keys]]` sections | The note's order, each key once |
+| Matches an item by name or ID, and "an item's ID only changes if you move it to a different vault" | Each key by its item's ID alone, with no vault or account: renaming an item changes nothing, no title reaches the disk, and both title shapes (see "Item names") render the same file |
+| Reads a change at once, but "you may need to lock and then unlock 1Password" once the file is first created | Lock and unlock 1Password once after the apply that creates it |
+| Goes back to its default once the file is deleted | That is the way back, below |
+
+**Keep these:**
+
+1. **Every key the device signs or connects with is an `ssh:` line of its note.** Windows' git signs
+   through `op-ssh-sign.exe` and WSL's through the bridge, and every push over SSH and every SSH
+   host go through this agent, so a key the note does not list is one nothing on the device can use.
+   The note's lines resolve in the personal account's `Private` vault, as the SSH config's do, so a
+   key from another account cannot be listed, and the agent no longer offers it.
+2. **No usable key, no file.** Never render a file the agent would read as "offer no keys": a note
+   whose `ssh:` lines name no SSH Key item with a usable ID keeps the agent's default, as before
+   this file existed.
+3. **IDs alone.** A `vault` or `account` beside the ID only narrows the match, and one that matched
+   nothing -- a vault renamed, an account the app names otherwise -- would leave that key out
+   without a word.
+4. **Change the note, never the file.** Each apply writes it back from the note.
+
+**Verify** after an apply, in PowerShell or in WSL: `ssh-add.exe -l` lists the note's `ssh:` keys
+and no other, in its order, and the apply names each one, `[ssh-agent-config] the agent offers
+"<title>"`. Should it still list every key, lock and unlock 1Password. This is unverified on the
+Microsoft Store build of 1Password, whose package may see `%LOCALAPPDATA%` through a view of its
+own; the winget build the Windows installer installs reads the path above.
+
+**The way back.** Should SSH or commit signing stop finding a key, delete
+`%LOCALAPPDATA%\1Password\config\ssh\agent.toml` (from WSL, under
+`/mnt/c/Users/<user>/AppData/Local`): the agent offers its default keys again at once. The next
+apply writes the file back, so fix the note first. A file the agent cannot read stops the agent, and
+1Password names the error under Settings, Developer.
+
+`make test ONLY=ssh-agent-config` covers the file byte for byte, its shape, the items left out, a
+CRLF checkout, the empty render and a real apply in a sandbox home; `make test ONLY=chezmoiignore`
+that Windows alone gets it; `make test ONLY=item-names` that both title shapes render the same
+bytes; and `make test ONLY=op-wrapper` that it names no account on Windows.
 
 ## Post-Quantum SSH (Win32-OpenSSH on Windows and WSL)
 

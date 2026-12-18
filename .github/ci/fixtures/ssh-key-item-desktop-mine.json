@@ -1,0 +1,10 @@
+{
+  "id": "fixturedesktopmine00000001",
+  "title": "ssh:desktop@mine",
+  "category": "SSH_KEY",
+  "fields": [
+    {"id": "public_key", "label": "public key", "value": "ssh-ed25519 fixture-public-key-placeholder desktop@mine"},
+    {"id": "private_key", "label": "private key", "value": "stub-private-key-for-ci-testing"},
+    {"id": "ssh_alias", "label": "ssh alias", "value": "mine"}
+  ]
+}

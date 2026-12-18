@@ -350,6 +350,7 @@ same=(
     '.chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl windows'
     '.chezmoiscripts/run_after_android-001-create-ssh-keys.sh.tmpl android'
     '.chezmoiscripts/run_after_linux-002-import-gpg-keys.sh.tmpl linux'
+    'AppData/Local/1Password/config/ssh/agent.toml.tmpl windows'
 )
 before=$FAILURES
 for case in "${same[@]}"; do

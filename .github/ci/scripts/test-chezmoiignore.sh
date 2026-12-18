@@ -394,6 +394,14 @@ check_managed "$WINDOWS_OS" "$DOCKER_SETTINGS" yes
 check_managed "$LINUX_OS" "$DOCKER_SETTINGS" no
 check_managed "$ANDROID_OS" "$DOCKER_SETTINGS" no
 
+# The 1Password SSH agent's own config, rendered from the device note's ssh: lines, sits inside
+# AppData too: Windows' agent reads it, and WSL's ssh.exe talks to that same agent, so no other
+# platform has one. make test ONLY=ssh-agent-config covers what it holds.
+AGENT_CONFIG="AppData/Local/1Password/config/ssh/agent.toml"
+check_managed "$WINDOWS_OS" "$AGENT_CONFIG" yes
+check_managed "$LINUX_OS" "$AGENT_CONFIG" no
+check_managed "$ANDROID_OS" "$AGENT_CONFIG" no
+
 # The repository's AGENTS.md and CLAUDE.md are for agents working on the dotfiles; the first, 161 KB
 # of it, reached every home folder until it was ignored. ~/AGENTS.md is the agent guide the
 # write-home-agents scripts render instead, which make test ONLY=home-agents covers, and no ~/CLAUDE.md
