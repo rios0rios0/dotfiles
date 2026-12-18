@@ -17,6 +17,7 @@ two devices' history anyway.
 | Settings: the server's device, how others reach it, the port | `.chezmoidata/atuin.yaml`, read through `.chezmoitemplates/lib-atuin.tmpl` |
 | Client | `atuin` `18.24.2`: `install_atuin` in the Linux installer (pinned, SHA-256 checked) and Termux's `atuin` package |
 | Client settings | `~/.config/atuin/config.toml`, from `dot_config/atuin/config.toml.tmpl` |
+| Commands never recorded | `.chezmoidata/shell-history.yaml`: Atuin's `history_filter`, and the same list in `.zshrc` for `~/.zsh_history` |
 | Client data | `~/.atuin/data/`: the history (`history.db`), the key (`key`) and the session (`meta.db`) |
 | Shell | `.zshrc` runs `atuin init zsh --disable-ai` after Oh My Zsh |
 | Server | `local-services/atuin/compose.yaml`, in Docker on the server's device, with SQLite in a volume |
@@ -207,10 +208,22 @@ original on the server, which only deleting the account removes. The key, `~/.at
 each device and the `key` field of the 1Password item, is what protects all of it: anyone with the
 key and a copy of the server's database can read everything ever synced.
 
-Atuin refuses to record a command that carries a recognisable credential (`secrets_filter`). Add
-patterns of your own with `history_filter` in `~/.config/atuin/config.toml`, through
-`dot_config/atuin/config.toml.tmpl`. The client never asks `api.atuin.sh` for updates
-(`update_check = false`), so it talks to nothing but the server.
+Some commands are never recorded, so they never reach the server either. Atuin skips a command
+typed with a leading space, and refuses one that carries a token it knows by its format
+(`secrets_filter`: GitHub's, AWS's, npm's and many more). Its `history_filter` refuses one whose
+credential is known only by where it sits: a password, token or key given as an option, after
+`login -p`, in an `Authorization` or another credential's header, in an assignment such as
+`GITHUB_TOKEN=...`, in a URL, or to `curl -u` or OpenSSL. Those patterns live in
+`.chezmoidata/shell-history.yaml`, which keeps the same commands out of `~/.zsh_history` too (see
+"Shell History (Atuin)", 18, in `AGENTS.md`): add one there, never in
+`~/.config/atuin/config.toml`, which the next apply rewrites. A command that names its secret by
+reference instead -- `$TOKEN`, `$(op read ...)`, `--password-stdin`, a file -- is recorded, and that
+is the way to type one.
+
+The filters keep out what is typed from now on. Among the commands already recorded,
+`atuin history prune --dry-run` lists those they refuse, and `atuin history prune` deletes them on
+every device, leaving the encrypted originals on the server, as above. The client never asks
+`api.atuin.sh` for updates (`update_check = false`), so it talks to nothing but the server.
 
 ## Moving the server
 

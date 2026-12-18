@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'reworded what `AGENTS.md` and `.chezmoiremove` say about the retired chezmoi key to its facts and their dates: the copies it opened left the public history on 2026-12-16, the classic `chezmoi.age` was archived in 1Password on 2026-12-17, and `chezmoi-pq.age` stays'
+time: '2026-12-18T19:02:45.160765126Z'

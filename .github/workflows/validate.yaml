@@ -123,6 +123,14 @@ jobs:
           sudo install -m 0755 chezmoi /usr/local/bin/chezmoi
       - name: 'Install jq, sqlite3 and zsh'
         run: 'sudo apt-get install -y jq sqlite3 zsh'
+      # The Atuin release the Linux installer pins, through its own `install_atuin` (SHA-256
+      # checked), so that test-shell-history runs every history filter through Atuin's own engine;
+      # it fails on CI without one.
+      - name: 'Install Atuin'
+        run: |
+          source <(sed -n '/^install_atuin() {$/,/^}$/p' .chezmoiscripts/run_once_before_linux-002-install-dependencies.sh.tmpl)
+          install_atuin
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       # Not Ubuntu's age: 24.04 ships 1.1.1, which makes no post-quantum keys, and every test that
       # makes age keys runs again with those (lib-age-keys.sh). age publishes no checksums file, so
       # the archive is pinned to the SHA-256 GitHub reports for the release asset.

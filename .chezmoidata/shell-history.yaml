@@ -1,0 +1,73 @@
+# Shell history: the commands kept out of it because their text carries a credential. Read by
+# dot_config/atuin/config.toml.tmpl, whose `history_filter` keeps a match out of Atuin, and by
+# dot_zshrc.tmpl, whose `zshaddhistory` hook keeps the same match out of ~/.zsh_history. See
+# CLAUDE.md, "Shell History (Atuin)", 18.
+#
+# Atuin's own `secrets_filter` already refuses the token formats it knows (GitHub, GitLab, AWS,
+# npm, Slack and many more), and a command typed with a leading space reaches neither history. These
+# patterns catch what it lets through: a credential known only by where it sits -- an option, a
+# header, an assignment, a URL. Each matches a literal value alone. A value that starts with `$` (a
+# variable or a command substitution), a backtick, `<` (a placeholder such as `<password>`), `{` (a
+# template) or `-` (the next option, or stdin) is no secret on the line, so the command is kept.
+#
+# Two engines read every pattern: Atuin's (Rust's regex crate) and zsh's `=~` (POSIX extended
+# expressions from the C library, bionic's on Termux). So each is written in what both read alike:
+# bracket expressions with POSIX classes (`[[:space:]]`, never `\s`), groups, `|`, `?`, `*`, `+` and
+# `{n,}`. No backslash, lookaround or lazy quantifier, no empty alternative, and no `&&`, `--` or
+# `~~` inside a bracket expression, which Rust reads as set operations. Both match without regard
+# to case -- Atuin through the `(?i)` its template puts in front, zsh with NO_CASE_MATCH -- so the
+# patterns are written in lower case. `make test ONLY=shell-history` runs commands that must be kept
+# out and commands that must stay through both engines and through an interactive zsh.
+shellHistory:
+  secretFilters:
+    # A long option that names a password, a token or a key, with its value: `--password x`,
+    # `--db-password=x`, `--client-secret x`, `--api-key x`, `--account-key x` (Azure Storage),
+    # `--connection-string x`, `--passphrase x` (gpg), `--oauth2-bearer x` (curl). Not
+    # `--password-stdin` or `--token-file`, whose names go on, and not a bare `--secret`, which
+    # `docker build --secret id=...` hands a file reference.
+    - name: 'credential-option'
+      pattern: |-
+        (^|[[:space:]'"])--(([[:alnum:]]+-)*(password|passwd|passphrase|token|api-?key|access-key|secret-key|account-key|secret-access-key|connection-string|oauth2-bearer)|([[:alnum:]]+-)+secret)[=[:space:]]+['"]?[^-$'"`[:space:]<{]
+    # `-p` with a value after `login`, the password for the tools whose `login` reads it there:
+    # `docker login -p x`, `podman login -px`, `az login -u app -p x`, `helm registry login -p x`.
+    # Only those tools: `gh auth login -p ssh` names a protocol.
+    - name: 'login-password'
+      pattern: |-
+        (^|[[:space:]/])(docker|podman|nerdctl|buildah|skopeo|oras|helm|crane|az|oc|cf)[[:space:]]([^|;&[:cntrl:]]*[[:space:]])?login[[:space:]]([^|;&[:cntrl:]]*[[:space:]])?-p[=[:space:]]*['"]?[^-$'"`[:space:]<{]
+    # An `Authorization` header given to curl or wget (`-H`, `--header`): a scheme (`Bearer`,
+    # `Basic`, `token`, ...) and its credential, or a credential alone up to the header's closing
+    # quote. Not `-H "Authorization: Bearer $TOKEN"`.
+    - name: 'authorization-header'
+      pattern: |-
+        (^|[[:space:]])(-h|--header)[=[:space:]]*['"]?authorization[[:space:]]*:[[:space:]]*((bearer|basic|token|bot|digest|negotiate|ntlm|apikey|api-key|key|sso-key|ssws|jwt|oauth)[[:space:]]+[^$'"`[:space:]<{]|[^$'"`[:space:]<{][^'"`[:space:]]*['"])
+    # Any other header whose name ends in a credential's: `PRIVATE-TOKEN` (GitLab), `X-API-Key`,
+    # `api-key` (Azure OpenAI), `Ocp-Apim-Subscription-Key` (Azure API Management), `X-Auth-Token`.
+    # Not a bare `...-Key`, as `X-Idempotency-Key` is no secret.
+    - name: 'credential-header'
+      pattern: |-
+        (^|[[:space:]])(-h|--header)[=[:space:]]*['"]?([[:alnum:]]+-)*(token|api-?key|apikey|secret|password|passwd|access-key|auth-key|secret-key|subscription-key)[[:space:]]*:[[:space:]]*[^$'"`[:space:]<{]
+    # A name ending in a credential's, given a value: `export GITHUB_TOKEN=x`, `PGPASSWORD=x psql`,
+    # `OPENAI_API_KEY=x`, `AZURE_DEVOPS_EXT_PAT=x`, and the same shape inside an argument
+    # (`-var client_secret=x`, `--set auth.password=x`, `--from-literal=token=x`, `?token=x`,
+    # `:_authToken=x`). `_KEY`, `_PAT` and `_AUTH` need their underscore, so `KEY=`, `compat=` and
+    # `SSH_AUTH_SOCK=` stay; `TOKEN_FILE=` and `max_tokens=` name no credential.
+    - name: 'credential-assignment'
+      pattern: |-
+        (^|[^[:alnum:]_])([[:alnum:]_]*(password|passwd|passphrase|token|secret|apikey|_key|_pat|_auth)|pat|auth)=['"]?[^$'"`[:space:]<{(]
+    # A URL that carries a password (`https://user:x@host`, `postgres://app:x@db`,
+    # `redis://:x@cache`) or a user name of 20 characters or more, which is a token
+    # (`https://<token>@dev.azure.com/...`). Not `ssh://git@host` or `https://host:8443/`.
+    - name: 'url-credentials'
+      pattern: |-
+        [[:alpha:]][[:alnum:]+.-]*://([^/[:space:]:@'"`]*:[^$/[:space:]@'"`<{][^/[:space:]@'"`]*|[^$/[:space:]:@'"`<{][^/[:space:]:@'"`]{19,})@
+    # curl's user and password in one argument: `curl -u user:x`, `--user user:x`, the proxy's
+    # `-U user:x`. Not `curl -u user`, which asks for the password, and only curl's: `docker run -u
+    # 1000:1000` is a user and a group.
+    - name: 'curl-user-password'
+      pattern: |-
+        (^|[[:space:];&|(/])curl[[:space:]]([^|;&[:cntrl:]]*[[:space:]])?(-u|--user|--proxy-user)[=[:space:]]*['"]?[^-$'"`[:space:]:<{][^'"`[:space:]:]*:[^$'"`[:space:]<{]
+    # OpenSSL's password given as such: `-pass pass:x`, `-passin pass:x`, `-passout pass:x`. Not
+    # `env:VAR` or `file:path`, which name where it is.
+    - name: 'openssl-password'
+      pattern: |-
+        (^|[[:space:]])-pass(in|out)?[[:space:]]+['"]?pass:[^$'"`[:space:]<{]

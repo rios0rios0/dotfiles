@@ -1,6 +1,7 @@
 {{- $atuin := includeTemplate "lib-atuin.tmpl" . | fromJson -}}
-# Atuin's client settings, rendered by chezmoi from .chezmoidata/atuin.yaml: an edit made here is
-# reverted by the next apply. See .docs/atuin-sync.md and CLAUDE.md, "Shell History (Atuin)".
+# Atuin's client settings, rendered by chezmoi from .chezmoidata/atuin.yaml and
+# .chezmoidata/shell-history.yaml: an edit made here is reverted by the next apply. See
+# .docs/atuin-sync.md and CLAUDE.md, "Shell History (Atuin)".
 
 # The sync server, in {{ $atuin.serverDevice }}'s Docker and shared on the tailnet. History is encrypted on this
 # machine, with the key in ~/.atuin/data/key, before anything is sent; the server sees only
@@ -19,3 +20,15 @@ update_check = false
 # Anthropic, npm, Tailscale, 1Password service accounts, age secret keys and more. The default,
 # spelled out so that no edit turns it off unnoticed.
 secrets_filter = true
+
+# Refuses to record a command whose credential is known only by where it sits, which
+# secrets_filter lets through: a password, token or key given as an option, in a header, in an
+# assignment or in a URL. Each pattern is explained in .chezmoidata/shell-history.yaml, whose list
+# also keeps these commands out of ~/.zsh_history; the (?i) in front makes it ignore case. A command
+# typed with a leading space is never recorded either.
+history_filter = [
+{{- range .shellHistory.secretFilters }}
+  # {{ .name }}
+  {{ printf "(?i)%s" .pattern | quote }},
+{{- end }}
+]
