@@ -101,6 +101,17 @@ case "$CMD" in
                         # PowerShell would expand in a double-quoted string or end a here-string at
                         cat "$FIXTURES_DIR/device-percent-title.json"
                         ;;
+                    "Device: agent-keys")
+                        # A device whose note lists two SSH Key items, the first of them twice, a
+                        # Secure Note and an SSH Key item without an ID under `ssh:`, and a PEM and a
+                        # GPG line: the 1Password agent's config lists the two keys alone, in order
+                        cat "$FIXTURES_DIR/device-agent-keys.json"
+                        ;;
+                    "Device: agent-none")
+                        # A device whose note lists no SSH Key item the agent could offer, so no
+                        # agent config at all
+                        cat "$FIXTURES_DIR/device-agent-none.json"
+                        ;;
                     # The standard-titles and old-titles devices' items, which a test can tell apart
                     # from the test device's, under either name
                     "docker:mine@registry.example.test" | "mine@registry.example.test.docker")
@@ -123,6 +134,12 @@ case "$CMD" in
                     # The percent-title device's SSH key and PEM host
                     "ssh:laptop@50%off") serve "$FIXTURES_DIR/ssh-item-percent.json" ;;
                     "pem:acme@50%off") serve "$FIXTURES_DIR/pem-item-percent.json" ;;
+                    # The agent-keys and agent-none devices' `ssh:` items: two SSH Key items, each
+                    # with an ID of its own, an SSH Key item without an ID, and a Secure Note
+                    "ssh:desktop@mine") serve "$FIXTURES_DIR/ssh-key-item-desktop-mine.json" ;;
+                    "ssh:desktop@acme") serve "$FIXTURES_DIR/ssh-key-item-desktop-acme.json" ;;
+                    "ssh:desktop@no-id") serve "$FIXTURES_DIR/ssh-key-item-no-id.json" ;;
+                    "ssh:desktop@notes") serve "$FIXTURES_DIR/secure-note-item-desktop.json" ;;
                     # The items the test device's npm:, aws: and azure-sp: lines name, placeholders
                     # only: a registry with a scope and a token, the one that replaces npmjs, a
                     # second such that is skipped, a username and password login, the default and

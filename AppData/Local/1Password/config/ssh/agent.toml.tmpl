@@ -1,0 +1,58 @@
+{{- /*
+  The 1Password SSH agent's own config on Windows, %LOCALAPPDATA%\1Password\config\ssh\agent.toml:
+  the keys the agent offers, in the order it offers them. They are the SSH keys this device's note
+  lists, its `ssh:` lines in the note's order, each named by its item's ID, which survives a rename.
+  Without the file the agent offers every SSH Key item of its default vaults, of every account, to
+  any host the SSH config does not pin (IdentitiesOnly). WSL needs nothing of its own: its git and
+  ssh run Windows' ssh.exe, and the bridge relays the same agent. See "The 1Password Agent Offers
+  the Device's Keys Alone (Windows)" in AGENTS.md.
+
+  The agent reads a file that exists, even an empty one, as the whole list, and stops on one it
+  cannot parse, so commit signing and every git push depend on this one. It therefore renders
+  nothing, which chezmoi reads as no file, writing none and deleting one an earlier apply wrote,
+  unless the note lists at least one key the agent can offer:
+    - an `ssh:` line whose item is not an SSH Key item is left out, with a warning: it is the only
+      kind the agent offers, so the file would otherwise name nothing it could match;
+    - an item ID that is not plain letters, digits, `-` and `_` is left out, with a warning, so no
+      value ever needs escaping, and the file is TOML whatever 1Password returns;
+    - a key the note lists twice is listed once, where the note first lists it.
+  The items are looked up as dot_ssh/config.tmpl looks them up, in the `Private` vault, so chezmoi
+  asks 1Password once for both.
+*/ -}}
+{{- $op := includeTemplate "lib-onepassword.tmpl" . | fromJson -}}
+{{- $deviceNotes := "" -}}
+{{- range (onepassword (printf "Device: %s" .deviceName) "personal" $op.account).fields -}}
+{{-   if and (eq .label "notesPlain") (hasKey . "value") -}}
+{{-     $deviceNotes = .value -}}
+{{-   end -}}
+{{- end -}}
+{{- $ids := list -}}
+{{- range splitList "\n" $deviceNotes -}}
+{{-   $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
+{{-   if eq $line.type "ssh" -}}
+{{-     $item := onepassword $line.title "Private" $op.account -}}
+{{-     $id := get $item "id" | toString -}}
+{{-     if ne (get $item "category" | toString) "SSH_KEY" -}}
+{{-       warnf "[ssh-agent-config] WARN: left out \"%s\": its item is not an SSH Key item, the only kind the agent offers" $line.title -}}
+{{-     else if not (regexMatch "^[A-Za-z0-9_-]+$" $id) -}}
+{{-       warnf "[ssh-agent-config] WARN: left out \"%s\": its item has no ID the agent could be given" $line.title -}}
+{{-     else if not (has $id $ids) -}}
+{{-       warnf "[ssh-agent-config] the agent offers \"%s\"" $line.title -}}
+{{-       $ids = append $ids $id -}}
+{{-     end -}}
+{{-   end -}}
+{{- end -}}
+{{- if not $ids -}}
+{{-   warnf "[ssh-agent-config] WARN: the note lists no SSH key the agent can offer, so no agent.toml is written and the agent offers every key of its default vaults" -}}
+{{- else -}}
+# The 1Password SSH agent's own config: the agent offers these keys alone, in this order. chezmoi
+# writes it on every apply from the ssh: lines of this device's note in 1Password, each key by its
+# item's ID, so change the note rather than this file. Should SSH or commit signing stop finding a
+# key, delete this file: the agent then offers every key of its default vaults again, until the
+# next apply writes the file back.
+{{- range $ids }}
+
+[[ssh-keys]]
+item = {{ . | toJson }}
+{{- end }}
+{{ end -}}

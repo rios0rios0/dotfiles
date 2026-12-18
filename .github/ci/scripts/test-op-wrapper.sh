@@ -181,6 +181,7 @@ if command -v chezmoi >/dev/null 2>&1; then
             dot_azure/private_service_principal_entries.json.tmpl private_dot_npmrc.tmpl \
             .chezmoiscripts/run_after_windows-001-create-ssh-public-keys.ps1.tmpl \
             .chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl \
+            AppData/Local/1Password/config/ssh/agent.toml.tmpl \
             .chezmoiscripts/run_after_zz-warn-old-item-names.tmpl; do
             chezmoi execute-template --config "$TMP/mock.yaml" --override-data "$1" <"$REPO_ROOT/$template" \
                 2>&1 >/dev/null | sed -n 's/^\[mock-op\] called with: //p' >>"$TMP/calls.log" ||

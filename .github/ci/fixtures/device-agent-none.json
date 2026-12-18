@@ -1,0 +1,12 @@
+{
+  "id": "mock-device-agent-none-id",
+  "title": "Device: agent-none",
+  "fields": [
+    {
+      "id": "notesPlain",
+      "type": "STRING",
+      "label": "notesPlain",
+      "value": "pem:acme@deploy\nssh:desktop@notes\ngpg:me@example.com"
+    }
+  ]
+}

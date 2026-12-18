@@ -1,0 +1,10 @@
+{
+  "id": "fixturedesktopacme00000002",
+  "title": "ssh:desktop@acme",
+  "category": "SSH_KEY",
+  "fields": [
+    {"id": "public_key", "label": "public key", "value": "ssh-rsa fixture-public-key-placeholder desktop@acme"},
+    {"id": "private_key", "label": "private key", "value": "stub-private-key-for-ci-testing"},
+    {"id": "ssh_alias", "label": "ssh alias", "value": "acme"}
+  ]
+}
