@@ -2812,11 +2812,7 @@ chezmoi key and its recipients file went with the ciphertext: `.chezmoiremove` d
 `~/.ssh/chezmoi` and `~/.age_recipients` from every machine, and a config rendered before keeps an
 `encryption: age` that nothing uses until the next `chezmoi init`. The copies encrypted to the
 chezmoi key left the public history when it restarted on 2026-12-16 (see "History Before
-2026-12-16"), but every credential they held is still to be rotated: the history before 2026-12-15
-kept them public under classic keys, and a clone can keep them. So is every credential in what the
-folder watcher encrypted here until 2026-10-28 -- the cluster credentials in the `~/.kube` archives
-above all -- and any secret a command line left in the copy of `~/.histdb` the repository held until
-the day before.
+2026-12-16").
 
 The backups still write age-encrypted archives (see "Age Keys"), but outside the repository: on the
 machine and in the personal OneDrive. `make test ONLY=no-ciphertext` fails when a tracked path
@@ -2853,8 +2849,7 @@ The chezmoi key is retired. It decrypted the files the repository held encrypted
 that signs commits until 2026-10-27, then the classic `chezmoi.age`, and from 2026-12-15
 `chezmoi-pq.age` -- until the repository stopped holding them the same day, and no machine keeps the
 key file (see "No Ciphertext in the Repository"). The classic `chezmoi.age` was archived in
-1Password on 2026-12-17, once the copies it opened had been read for the credentials still to
-rotate; `chezmoi-pq.age` stays.
+1Password on 2026-12-17; `chezmoi-pq.age` stays.
 
 **Keep these:**
 
