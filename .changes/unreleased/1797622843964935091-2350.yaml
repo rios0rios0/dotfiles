@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed the Chrome DevTools MCP server to show the browser in a window whenever the session has a display, adding `--headless` only where there is none (tmux, SSH, the tailnet), through a new `chrome-devtools-mcp-launch` launcher that both Claude Code and OpenCode start'
+time: '2026-12-18T19:40:43.964845589Z'
