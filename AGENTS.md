@@ -611,7 +611,10 @@ Windows gets no `~/.claude.json` at all: Claude Code is no longer installed ther
    | `--no-usage-statistics`, `--no-performance-crux`, `CHROME_DEVTOOLS_MCP_NO_UPDATE_CHECKS` | Its three calls home: usage statistics to Google (on by default), page URLs to the CrUX API, and a daily npm check that a pin turns into noise |
 
    A session inherits its display from where it started, so a tmux server started on the desktop
-   opens the window there even when attached over SSH.
+   opens the window there even when attached over SSH. A display that is set but gone -- a tmux
+   server on bare metal that outlived its desktop session -- keeps Chrome from starting at all,
+   where `--headless` used to work: start Claude Code there with `DISPLAY` and `WAYLAND_DISPLAY`
+   unset.
 
    OpenCode's `dot_config/opencode/opencode.json.tmpl` carries the same command, through the same
    launcher. It is Linux only: Termux has no supported Chrome, and Windows gets no MCP servers
