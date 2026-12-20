@@ -167,7 +167,6 @@ On Android the tool wrappers **must** be `run_once_before` scripts (not chezmoi-
 #### Post-Apply Scripts (`run_once_after_*` and `run_after_*`)
 - `run_once_after_linux-002-clone-pentesting-tools.sh` — clones pentesting tools (VHostScan, dirsearch, StegCracker, stegbrute) to `~/Development/Tools/`
 - `run_once_after_windows-001-create-ssh-known-hosts.ps1` — adds the keys `~/.ssh/known_hosts` lacks for GitHub, GitLab, Azure DevOps, Bitbucket and their port-443 endpoints, keeping every other host's (avoids the SSH freeze in WSL, whose `ssh.exe` reads the same file)
-- `run_after_linux-002-import-gpg-keys.sh.tmpl` — imports GPG keys from 1Password (device note, `gpg:` entries): each key and its password in quoted here-documents, saved to a folder `mktemp -d` makes and an `EXIT` trap removes, the password read by `gpg --pinentry-mode loopback --passphrase-fd 3` on a file descriptor, never from its command line; nothing is named after a title
 - `run_after_linux-004-install-ggshield-hook.sh` — (re)generates the ggshield global pre-commit hook script; idempotent
 - `run_after_linux-005-install-jetbrains-themes.sh` — fans staged JetBrains themes into detected IDE config directories
 - `run_after_windows-001-create-ssh-public-keys.ps1.tmpl` — writes SSH public key files from 1Password (device note, `ssh:` entries), each `~\.ssh\<name>.ssh.pub` for the title `ssh:<name>`, named through `.chezmoitemplates/lib-key-file.tmpl`, the decision the SSH config shares, and saved through `.chezmoitemplates/lib-key-writer.ps1`: the key and one LF newline reach PowerShell as base64, so nothing in a key is code, and are written through .NET (no BOM, no CRLF, Windows PowerShell 5.1 included) only when the file holds something else
@@ -207,7 +206,7 @@ On Android the tool wrappers **must** be `run_once_before` scripts (not chezmoi-
 ### Key Managed Files
 - `dot_zshrc.tmpl` → `~/.zshrc`: Zsh configuration with ZINIT plugins, version managers, aliases; on Linux/WSL also keeps the [`ccswitch`](https://github.com/rios0rios0/ccswitch) monitor daemon alive and wraps `claude` to rotate between backup Claude accounts when usage limits are exhausted
 - `dot_zshenv.tmpl` → `~/.zshenv`: PATH setup for all Zsh invocations (critical for IDE integration)
-- `dot_gitconfig.tmpl` → `~/.gitconfig`: Git config with 1Password SSH/GPG signing, per-device keys, and each workspace's identity: an `includeIf "gitdir:..."` of `~/.config/git/identities/<alias>` for every `ws:<alias>` named after an `ssh:` entry's alias, and on WSL and Android one of `~/.config/git/remotes/<alias>`, deepest workspace first, whose `url.<base>.insteadOf` rewrites send a remote on a provider's own SSH host through that key's `<host>-<alias>` SSH host, all written by `run_after_linux-003`/`run_after_android-002-write-git-identities` (see "Git Identities per Workspace" in `AGENTS.md`; `make test ONLY=git-identities`)
+- `dot_gitconfig.tmpl` → `~/.gitconfig`: Git config with 1Password SSH signing, per-device keys, and each workspace's identity: an `includeIf "gitdir:..."` of `~/.config/git/identities/<alias>` for every `ws:<alias>` named after an `ssh:` entry's alias, and on WSL and Android one of `~/.config/git/remotes/<alias>`, deepest workspace first, whose `url.<base>.insteadOf` rewrites send a remote on a provider's own SSH host through that key's `<host>-<alias>` SSH host, all written by `run_after_linux-003`/`run_after_android-002-write-git-identities` (see "Git Identities per Workspace" in `AGENTS.md`; `make test ONLY=git-identities`)
 - `dot_p10k.zsh` → `~/.p10k.zsh`: Powerlevel10k theme configuration
 - `dot_oh-my-posh.json` → `~/.oh-my-posh.json`: Oh My Posh theme (Windows only), loaded by `~/.config/powershell/profile.ps1`
 - `dot_config/powershell/profile.ps1` → `~/.config/powershell/profile.ps1`: PowerShell 7's profile (Windows only), kept in the user folder because PowerShell's own profile path is in Documents, which OneDrive moves; Windows Terminal's PowerShell profile dot-sources it (`pwsh.exe -NoExit -Command`), and `run_after_windows-004-add-powershell-to-path.ps1` keeps a folder holding `pwsh.exe` on `PATH` for it
@@ -445,7 +444,7 @@ Every token lives in 1Password as fields; the repository holds only the files' l
 ### Known Limitations and Workarounds
 1. **WSL SSH Issues**: Git may freeze with SSH against unknown hosts — Windows script pre-populates known_hosts to prevent this. `no matching key exchange method found` from GitHub, GitLab or Bitbucket means Windows' own OpenSSH 9.5 ran: apply on Windows, then on WSL, so `~/.local/bin/ssh.exe` links to Win32-OpenSSH 10.4
 2. **Windows Path Limits**: 256 character limitation when using WSL interoperability
-3. **1Password Calls**: Each device has a single "Device: \<deviceName\>" note. The `notesPlain` field lists references to external items (`ssh:`, `gpg:`, `pem:`, `docker:`, `npm:`, `aws:`, `azure-sp:`) fetched from the `Private` vault. Credentials (`cred:`) and workspaces (`ws:`) are stored as fields directly on the device note — no separate items needed. Templates fetch this one note (cached by chezmoi across all template files) and filter by type prefix
+3. **1Password Calls**: Each device has a single "Device: \<deviceName\>" note. The `notesPlain` field lists references to external items (`ssh:`, `pem:`, `docker:`, `npm:`, `aws:`, `azure-sp:`) fetched from the `Private` vault; a `gpg:` line names nothing any more, since the dotfiles import no GPG key, and is warned about until it goes. Credentials (`cred:`) and workspaces (`ws:`) are stored as fields directly on the device note — no separate items needed. Templates fetch this one note (cached by chezmoi across all template files) and filter by type prefix
 4. **Internet Required**: All installations require internet access for downloads
 5. **Android NVM/Go**: Native Termux packages are used when GVM build fails due to DNS issues in Termux
 
@@ -496,7 +495,7 @@ chezmoi state delete-bucket --bucket=scriptState
 
 ### 1Password Template Pattern
 Each device has a single **"Device: \<deviceName\>"** Secure Note in the `personal` vault. The note combines two storage mechanisms:
-- **`notesPlain`**: the titles of external items, one a line, each `<type>:<context>@<target>` (`ssh:`, `gpg:`, `pem:`, `docker:`, `npm:`, `aws:`, `azure-sp:`), fetched from the `Private` vault; a line of the old shape, `<type>:<context>@<target>.<type>`, still names the item `<context>@<target>.<type>`, and `run_after_zz-warn-old-item-names.tmpl` warns about it once an apply (see "Item names" in `AGENTS.md`)
+- **`notesPlain`**: the titles of external items, one a line, each `<type>:<context>@<target>` (`ssh:`, `pem:`, `docker:`, `npm:`, `aws:`, `azure-sp:`), fetched from the `Private` vault; a line of the old shape, `<type>:<context>@<target>.<type>`, still names the item `<context>@<target>.<type>`, and `run_after_zz-warn-old-item-names.tmpl` warns about it once an apply, as it does about each `gpg:` line, which names nothing since the dotfiles import no GPG key (see "Item names" and "No GPG keys" in `AGENTS.md`)
 - **Custom fields**: credential (`cred:NAME`, concealed) and workspace (`ws:NAME`, text) values stored directly on the note
 
 Templates fetch this note (cached by chezmoi), read each line through `.chezmoitemplates/lib-note-line.tmpl` and filter by its type, and name a file after a title only through `.chezmoitemplates/lib-item-file-name.tmpl`, which drops the title's `<type>:` (Windows reads a `:` in a path as a stream); every SSH and PEM key writer skips, with a warning, a key `.chezmoitemplates/lib-key-file.tmpl` gives a reason to skip -- a file name `.chezmoitemplates/lib-unsafe-file-name.tmpl` refuses (a `:`, a `/`, a `\`, a character no Windows file name may hold, a `${`), no key, a key holding the Android writers' here-document end -- and the SSH config leaves out its hosts, writing each `%` of a name `%%`. Runtime shell scripts use the `op-loader` to read `cred:` and `ws:` field values directly from the device note — no separate items in the `Private` vault are fetched for these types. Templates read the `ws:` fields too: a workspace named after an `ssh:` entry's `ssh alias` commits and signs as that identity (`.chezmoitemplates/lib-git-identities.tmpl`).
@@ -550,7 +549,7 @@ Each script or template uses one prefix of its own; grep for `[<prefix>]` before
 - No ciphertext in the repository: every secret is a 1Password field that a template reads when it renders; age keys encrypt only the backups and aifiles, which live outside it (see "No Ciphertext in the Repository" and "Age Keys" in `AGENTS.md`)
 - 1Password integration: Uses `op` CLI; Linux/WSL wraps `op.exe` via `~/.local/bin/op`; Android wraps the ARM64 binary (`op_linux_arm64`) via `termux-etc-seccomp` running natively (no proot boundary)
 - SSH commit signing: `ssh-keygen` with the agent on WSL (through the SSH agent bridge) and Android; 1Password's `op-ssh-sign.exe` on Windows, found on `PATH` (the Microsoft Store build's alias) before the Program Files default; `op-ssh-sign` on bare-metal Linux
-- Git signing keys: Read per-device from 1Password "Device: \<deviceName\>" note (`ssh:` and `gpg:` entries), matched by device hostname
+- Git signing keys: Read per-device from 1Password "Device: \<deviceName\>" note (`ssh:` entries), matched by device hostname
 - **Never commit**: Raw sensitive files or ciphertext — always 1Password references
 
 ### Expected Successful Operation
@@ -578,7 +577,7 @@ Each script or template uses one prefix of its own; grep for `[<prefix>]` before
 4. **Security Setup**:
    - `~/.aws` and `~/.azure` on Windows and `~/.npmrc` on Linux rendered from the items the device note lists, and no `~/.ssh/chezmoi`
    - 1Password CLI integration for secrets management
-   - SSH keys and GPG keys deployed from 1Password per device
+   - SSH keys deployed from 1Password per device
 
 **Failure Indicators**:
 - Plain, unstyled terminal prompts

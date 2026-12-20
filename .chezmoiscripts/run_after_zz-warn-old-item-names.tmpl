@@ -5,6 +5,9 @@
   lib-note-line.tmpl, which still finds the old title and says nothing about it, so the warning
   comes from here alone: once a line on every apply, never once a template.
 
+  It warns about each `gpg:` line too, of either shape: the dotfiles import no GPG key any more,
+  since no device signs with one, so no template reads the line, and it can go.
+
   It renders to nothing, so chezmoi never runs it, and its name sorts after every platform's
   scripts, so its warnings close the apply's output rather than scrolling away under an installer's.
   The note it reads is the one the templates before it read: chezmoi fetches it once a run.
@@ -19,10 +22,12 @@
 {{- end -}}
 {{- /* The types a note lists items under, as the templates read them; a line of any other type is no
        item of theirs, and its title no concern of this. */ -}}
-{{- $itemTypes := list "ssh" "gpg" "pem" "docker" "npm" "aws" "azure-sp" -}}
+{{- $itemTypes := list "ssh" "pem" "docker" "npm" "aws" "azure-sp" -}}
 {{- range splitList "\n" $deviceNotes -}}
 {{-   $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
-{{-   if and $line.oldShape (has $line.type $itemTypes) -}}
+{{-   if eq $line.type "gpg" -}}
+{{-     warnf "[item-names] WARN: \"%s\" lists \"%s\", a GPG key, which the dotfiles no longer import: remove the line (\"Item names\" in the dotfiles' AGENTS.md)" $deviceNote (. | trim) -}}
+{{-   else if and $line.oldShape (has $line.type $itemTypes) -}}
 {{- /*  The old title less its `.<type>`, which the old-shape check matched in any case. */ -}}
 {{-     $name := trunc (int (sub (len $line.title) (add1 (len $line.type)))) $line.title -}}
 {{-     $newTitle := printf "%s:%s" $line.type $name -}}

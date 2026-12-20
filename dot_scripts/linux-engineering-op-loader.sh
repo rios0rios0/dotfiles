@@ -74,7 +74,8 @@ _op_load_references() {
   fi
 
   # cred/ws values are stored as fields on the device note itself (label = "type:name").
-  # ssh/gpg references stay in notesPlain and point to separate items in Private vault.
+  # item references (ssh:, pem:, docker:, ...) stay in notesPlain and point to separate items in
+  # the Private vault.
   local _ol_loaded=0
   local _ol_skipped=0
   local _ol_name _ol_value

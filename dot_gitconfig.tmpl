@@ -114,26 +114,6 @@
     undo = checkout --
     rollback = reset --soft HEAD~1
 
-    # gpg signing
-{{- range splitList "\n" $deviceNotes -}}
-  {{- $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
-  {{- if eq $line.type "gpg" -}}
-    {{- warnf "[gitconfig] matched \"%s\" for GPG alias" $line.title -}}
-    {{- $item := onepassword $line.title "Private" $op.account -}}
-    {{- $f := dict -}}
-    {{- range $item.fields -}}
-      {{- if hasKey . "value" -}}
-        {{- $_ := set $f .label .value -}}
-      {{- end -}}
-    {{- end -}}
-    {{- $gpgAlias := index $f "gpg alias" -}}
-    {{- $gpgUsername := index $f "gpg username" -}}
-    {{- $gpgEmail := index $f "gpg email" -}}
-    {{- $gpgFingerprint := index $f "fingerprint" }}
-    gpg{{ $gpgAlias }} = !(git config user.name '{{ $gpgUsername }}' && git config user.email '{{ $gpgEmail }}' && git config --replace-all user.signingkey {{ $gpgFingerprint }} && git config gpg.format openpgp)
-  {{- end -}}
-{{- end }}
-
     # ssh signing
 {{- range splitList "\n" $deviceNotes -}}
   {{- $line := includeTemplate "lib-note-line.tmpl" . | fromJson -}}
