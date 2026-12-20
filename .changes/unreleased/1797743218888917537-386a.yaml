@@ -1,0 +1,4 @@
+kind: 'Removed'
+body: '**BREAKING CHANGE:** removed the GPG key import, the last path by which the dotfiles put a classic GPG key on a device: `run_after_linux-002-import-gpg-keys.sh.tmpl`, which imported the key each `gpg:` line of a device note names into the GPG keyring, is gone, and `~/.gitconfig` no longer gets the `gpg<alias>` alias that switched a repository to signing with it, since every device signs commits with an SSH key; `run_after_zz-warn-old-item-names.tmpl` now warns about each `gpg:` line, of either shape, on every apply, as a line to remove, and a key an earlier apply imported stays in the GPG keyring until it is deleted by hand'
+breaking: true
+time: '2026-12-20T05:06:58.888861791Z'

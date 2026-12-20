@@ -57,7 +57,7 @@ case "$CMD" in
                     "Device: testdevice")
                         # A device whose items carry names with spaces, of the new shape: each line
                         # is its item's title, `ssh:Test SSH Key`, though none ends in a context and
-                        # a target
+                        # a target, and two GPG lines, which only the item-names warning reads
                         cat "$FIXTURES_DIR/device-testdevice.json"
                         ;;
                     "Device: plain-device")
@@ -66,10 +66,10 @@ case "$CMD" in
                         ;;
                     "Device: standard-titles")
                         # A device whose items carry standard titles, `<type>:<context>@<target>`,
-                        # one of each type, but a PEM host whose line is still of the old shape,
-                        # `<context>@<key name>.PEM`, with the extension in capitals, and two Docker
-                        # items with no `registry name`, so their titles name the registries, one
-                        # `docker:<context>@<host>` and one a bare host
+                        # one of each type and a GPG line, but a PEM host whose line is still of the
+                        # old shape, `<context>@<key name>.PEM`, with the extension in capitals, and
+                        # two Docker items with no `registry name`, so their titles name the
+                        # registries, one `docker:<context>@<host>` and one a bare host
                         cat "$FIXTURES_DIR/device-standard-titles.json"
                         ;;
                     "Device: old-titles")
@@ -173,8 +173,8 @@ case "$CMD" in
                         serve "$FIXTURES_DIR/pem-item-sample.json"
                         ;;
                     *)
-                        # Individual item lookup (e.g., "ssh:Test SSH Key"), the SSH and GPG keys
-                        # and the Docker registries of the test device among them
+                        # Individual item lookup (e.g., "ssh:Test SSH Key"), the SSH keys and the
+                        # Docker registries of the test device among them
                         serve "$FIXTURES_DIR/ssh-item-sample.json"
                         ;;
                 esac

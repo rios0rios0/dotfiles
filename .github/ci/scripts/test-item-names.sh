@@ -7,12 +7,13 @@ set -euo pipefail
 # and the line are renamed together. Covers the parser every template reads a line through
 # (lib-note-line.tmpl); the file a title gives (lib-item-file-name.tmpl and lib-pem-file-name.tmpl),
 # never with the title's `<type>:`, which Windows reads as a stream of the file before it, and the
-# same for both shapes; the names no key file may have (lib-unsafe-file-name.tmpl); the warning
-# about each line of the old shape
-# (run_after_zz-warn-old-item-names.tmpl), once a line, from that script alone, naming a title that
-# keeps the item's files where they are; and every template that reads the note rendering the same
-# files for the same items titled either way: the mock 1Password's standard-titles device, which
-# lists them the new way, and its old-titles device, which lists them the old way.
+# same for both shapes; the names no key file may have (lib-unsafe-file-name.tmpl); the warnings
+# (run_after_zz-warn-old-item-names.tmpl), once a line, from that script alone: about each line of
+# the old shape, naming a title that keeps the item's files where they are, and about each `gpg:`
+# line, whose key the dotfiles no longer import; every template that reads the note rendering the
+# same files for the same items titled either way: the mock 1Password's standard-titles device,
+# which lists them the new way, and its old-titles device, which lists them the old way; and no
+# template asking 1Password for the item a `gpg:` line names.
 
 REPO_ROOT="$(cd "$(dirname "$0")/../../.." && pwd)"
 MOCK_OP="$REPO_ROOT/.github/ci/fixtures/mock-op.sh"
@@ -133,8 +134,6 @@ files=(
     'ssh|SSH:laptop@acme|laptop@acme.ssh'
     'ssh|ssh:Test SSH Key|Test SSH Key.ssh'
     'ssh|Test SSH Key|Test SSH Key'
-    'gpg|gpg:me@example.com|me@example.com.gpg'
-    'gpg|me@example.com.gpg|me@example.com.gpg'
     'azure-sp|azure-sp:acme@acmecorp|acme@acmecorp.azure-sp'
     'pem|pem:acme@deploy|acme@deploy.pem'
     'pem|acme@deploy.pem|acme@deploy.pem'
@@ -214,17 +213,27 @@ if [[ "$FAILURES" -eq "$before" ]]; then
     pass "a key file name holding a ':', a '/', a '\\', a character no Windows file name may hold or a '\${' is refused, with the reason, and no other name is, a '%' and a '\$' among them"
 fi
 
-# --- The warning about the old shape ------------------------------------------------------------
+# --- The warnings: the old shape, and GPG keys --------------------------------------------------
 
 # The lines of each device's note that are of the old shape, sorted: every item's line on the
 # old-titles device, though not its line of a type no template reads, which ends in its type too,
-# the PEM host the standard-titles device has not renamed, and none of the others.
+# nor its GPG line, the PEM host the standard-titles device has not renamed, and none of the others.
 declare -A OLD_LINES=(
-    [old-titles]='aws:acme@prod.aws|azure-sp:acme@acmecorp.azure-sp|docker:mine@registry.example.test.docker|gpg:me@example.com.gpg|npm:acme@frontend.npm|pem:acme@bastion.PEM|pem:acme@deploy.pem|ssh:laptop@acme.ssh'
+    [old-titles]='aws:acme@prod.aws|azure-sp:acme@acmecorp.azure-sp|docker:mine@registry.example.test.docker|npm:acme@frontend.npm|pem:acme@bastion.PEM|pem:acme@deploy.pem|ssh:laptop@acme.ssh'
     [standard-titles]='pem:acme@bastion.PEM'
     [testdevice]=''
     [plain-device]=''
 )
+# The GPG lines of each device's note, sorted, of either shape: the dotfiles import no GPG key, so
+# each is a line to remove, never one to rename.
+declare -A GPG_LINES=(
+    [old-titles]='gpg:me@example.com.gpg'
+    [standard-titles]='gpg:me@example.com'
+    [testdevice]='gpg:Second GPG Key|gpg:Test GPG Key'
+    [plain-device]=''
+)
+# count <lines joined by |>: how many lines.
+count() { if [[ -z "$1" ]]; then echo 0; else tr '|' '\n' <<<"$1" | grep -c .; fi; }
 before=$FAILURES
 : >"$TMP/advice"
 for device in old-titles standard-titles testdevice plain-device; do
@@ -235,23 +244,31 @@ for device in old-titles standard-titles testdevice plain-device; do
         continue
     fi
     # then it renders to nothing, so chezmoi never runs it, and warns once about each line of the
-    # old shape, and about nothing else
+    # old shape and once about each GPG line, and about nothing else
     [[ -z "${output//[[:space:]]/}" ]] || fail "$device: the warning renders '$output', which chezmoi would run"
     grep -F '[item-names]' "$TMP/render-err" >"$TMP/warnings-$device" || true
     warned="$(sed -n 's/.* lists "\([^"]*\)", an item name of the old shape.*/\1/p' "$TMP/warnings-$device" | sort | paste -sd'|' -)"
     [[ "$warned" == "${OLD_LINES[$device]}" ]] ||
         fail "$device: the warning names the lines '$warned', not '${OLD_LINES[$device]}'"
-    [[ "$(grep -c . "$TMP/warnings-$device")" == "$(grep -c . <<<"${OLD_LINES[$device]//|/$'\n'}")" ]] ||
-        fail "$device: $(grep -c . "$TMP/warnings-$device") warnings for $(grep -c . <<<"${OLD_LINES[$device]//|/$'\n'}") lines of the old shape: $(cat "$TMP/warnings-$device")"
-    # and each names the title to rename the item and the line to
+    gpg_warned="$(sed -n 's/.* lists "\([^"]*\)", a GPG key, which the dotfiles no longer import: remove the line .*/\1/p' \
+        "$TMP/warnings-$device" | sort | paste -sd'|' -)"
+    [[ "$gpg_warned" == "${GPG_LINES[$device]}" ]] ||
+        fail "$device: the warning names the GPG lines '$gpg_warned', not '${GPG_LINES[$device]}'"
+    expected_count=$(( $(count "${OLD_LINES[$device]}") + $(count "${GPG_LINES[$device]}") ))
+    [[ "$(grep -c . "$TMP/warnings-$device")" == "$expected_count" ]] ||
+        fail "$device: $(grep -c . "$TMP/warnings-$device") warnings for $expected_count lines of the old shape or GPG lines: $(cat "$TMP/warnings-$device")"
+    # and each about the old shape names the title to rename the item and the line to
     sed -n 's/.* lists "\([^:"]*\):[^"]*", an item name of the old shape: rename the 1Password item "\([^"]*\)" to "\([^"]*\)", and the line to "\([^"]*\)".*/\1|\2|\3|\4/p' \
         "$TMP/warnings-$device" >>"$TMP/advice"
 done
 expected='[item-names] WARN: "Device: old-titles" lists "ssh:laptop@acme.ssh", an item name of the old shape: rename the 1Password item "laptop@acme.ssh" to "ssh:laptop@acme", and the line to "ssh:laptop@acme" ("Item names" in the dotfiles'"'"' AGENTS.md)'
 grep -qxF "chezmoi: warning: $expected" "$TMP/warnings-old-titles" 2>/dev/null ||
     fail "the warning about 'ssh:laptop@acme.ssh' must read: $expected"
+expected='[item-names] WARN: "Device: standard-titles" lists "gpg:me@example.com", a GPG key, which the dotfiles no longer import: remove the line ("Item names" in the dotfiles'"'"' AGENTS.md)'
+grep -qxF "chezmoi: warning: $expected" "$TMP/warnings-standard-titles" 2>/dev/null ||
+    fail "the warning about 'gpg:me@example.com' must read: $expected"
 if [[ "$FAILURES" -eq "$before" ]]; then
-    pass "the warning renders to nothing, and names each line of the old shape once, the item's old title and its new one"
+    pass "the warning renders to nothing, names each line of the old shape once, the item's old title and its new one, and each GPG line once, as a line to remove"
 fi
 
 # Following the advice moves no file: the new title, read as a line, names the item by itself, and
@@ -260,7 +277,7 @@ fi
 before=$FAILURES
 # given each warning's type, old title, new title and new line
 cases="$(jq -R 'split("|") | {type: .[0], old: .[1], new: .[2], line: .[3]}' "$TMP/advice" | jq -cs .)"
-[[ "$(jq length <<<"$cases")" == 9 ]] || fail "expected 9 warnings to follow, not $(jq length <<<"$cases")"
+[[ "$(jq length <<<"$cases")" == 8 ]] || fail "expected 8 warnings to follow, not $(jq length <<<"$cases")"
 # when
 if ! got="$(each '{{ $line := includeTemplate "lib-note-line.tmpl" .line | fromJson }}{{ if eq .type "pem" }}{{ includeTemplate "lib-pem-file-name.tmpl" .old | trim }}|{{ includeTemplate "lib-pem-file-name.tmpl" .new | trim }}{{ else }}{{ includeTemplate "lib-item-file-name.tmpl" (dict "type" .type "title" .old) | trim }}|{{ includeTemplate "lib-item-file-name.tmpl" (dict "type" .type "title" .new) | trim }}{{ end }}|{{ $line.type }}|{{ $line.title }}|{{ $line.oldShape }}' \
     "$cases" 2>"$TMP/render-err")"; then
@@ -298,8 +315,8 @@ fi
 
 # A real apply, in a sandbox: a source of the warning, the helpers and two other templates that read
 # the same note, a home of its own, and a state file of its own. chezmoi renders the script once a
-# run, and the others say nothing about item names, so each line of the old shape is warned about
-# once, whatever else reads it.
+# run, and the others say nothing about item names, so each line of the old shape, and the GPG line,
+# is warned about once, whatever else reads it.
 before=$FAILURES
 sandbox="$TMP/apply"
 mkdir -p "$sandbox/source/.chezmoitemplates" "$sandbox/source/.chezmoiscripts" "$sandbox/source/dot_ssh" \
@@ -313,7 +330,8 @@ command cp "$REPO_ROOT/dot_docker/config.json.tmpl" "$sandbox/source/dot_docker/
 printf 'sourceDir: "%s"\ndestDir: "%s"\nonePassword:\n  command: "%s"\ndata:\n  deviceName: "old-titles"\n' \
     "$sandbox/source" "$sandbox/home" "$MOCK_OP" >"$sandbox/chezmoi.yaml"
 for command in apply diff; do
-    # given the old-titles device, whose eight lines are all of the old shape
+    # given the old-titles device, whose note lists seven items by names of the old shape and a GPG
+    # key
     # when
     if ! HOME="$sandbox/home" chezmoi "$command" --config "$sandbox/chezmoi.yaml" \
         --persistent-state "$sandbox/state.boltdb" --no-tty </dev/null >/dev/null 2>"$sandbox/$command.err"; then
@@ -323,12 +341,13 @@ for command in apply diff; do
     # then
     warnings="$(grep -cF '[item-names]' "$sandbox/$command.err" || true)"
     distinct="$(grep -F '[item-names]' "$sandbox/$command.err" | sort -u | grep -c . || true)"
-    [[ "$warnings" == 8 && "$distinct" == 8 ]] ||
-        fail "chezmoi $command warns $warnings times about $distinct lines, not once about each of 8"
+    gpg_warnings="$(grep -cF ', a GPG key, which the dotfiles no longer import' "$sandbox/$command.err" || true)"
+    [[ "$warnings" == 8 && "$distinct" == 8 && "$gpg_warnings" == 1 ]] ||
+        fail "chezmoi $command warns $warnings times about $distinct lines, $gpg_warnings of them about the GPG line, not once about each of the 7 lines of the old shape and the GPG line"
 done
 [[ -f "$sandbox/home/.ssh/authorized_keys" ]] || fail "the sandbox apply wrote no ~/.ssh/authorized_keys"
 if [[ "$FAILURES" -eq "$before" ]]; then
-    pass "a real apply, and a diff, warn once about each line of the old shape, though other templates read the same note"
+    pass "a real apply, and a diff, warn once about each line of the old shape and the GPG line, though other templates read the same note"
 fi
 
 # --- Both shapes render the same files ----------------------------------------------------------
@@ -349,7 +368,6 @@ same=(
     '.chezmoiscripts/run_after_windows-001-create-ssh-public-keys.ps1.tmpl windows'
     '.chezmoiscripts/run_after_windows-002-create-ssh-pems.ps1.tmpl windows'
     '.chezmoiscripts/run_after_android-001-create-ssh-keys.sh.tmpl android'
-    '.chezmoiscripts/run_after_linux-002-import-gpg-keys.sh.tmpl linux'
     'AppData/Local/1Password/config/ssh/agent.toml.tmpl windows'
 )
 before=$FAILURES
@@ -405,43 +423,57 @@ if [[ "$FAILURES" -eq "$before" ]]; then
     pass "the git identity writers name each item by its own title, and the Docker config gives its registry the same entry, for both titles"
 fi
 
+# --- No template reads a GPG key -----------------------------------------------------------------
+
+# The dotfiles import no GPG key any more, since no device signs with one: every template that reads
+# the note, on each platform that deploys it, asks 1Password for no item a `gpg:` line names, of
+# either shape, and says nothing about such a line, which only the warning above names. The mock
+# 1Password logs each call it is given, among the template's warnings.
+before=$FAILURES
+for device in testdevice standard-titles old-titles; do
+    for case in "${same[@]}" 'dot_docker/config.json.tmpl linux' \
+        '.chezmoiscripts/run_after_linux-003-write-git-identities.sh.tmpl linux' \
+        '.chezmoiscripts/run_after_android-002-write-git-identities.sh.tmpl android'; do
+        read -r template platform <<<"$case"
+        # given the device's note, which lists a GPG key
+        # when
+        if ! render "$device" "$platform" "$template" >/dev/null; then
+            fail "$template does not render for $device on $platform: $(tail -n 1 "$TMP/render-err")"
+            continue
+        fi
+        # then
+        if grep -E '^\[mock-op\] called with: .*(gpg:|\.gpg( |$))' "$TMP/render-err" >"$TMP/gpg-calls"; then
+            fail "$template on $platform asks 1Password for the $device device's GPG key: $(head -n 1 "$TMP/gpg-calls")"
+        fi
+        if grep -v '^\[mock-op\]' "$TMP/render-err" | grep -iE 'gpg' >"$TMP/gpg-words"; then
+            fail "$template on $platform says something about the $device device's GPG line: $(head -n 1 "$TMP/gpg-words")"
+        fi
+    done
+done
+if [[ "$FAILURES" -eq "$before" ]]; then
+    pass "no template that reads the note asks 1Password for a GPG key or says anything about a GPG line"
+fi
+
 # --- No path holds a title's type ---------------------------------------------------------------
 
-# The Android SSH writer names its files from the title too, and the Linux GPG import names no file
-# from one at all: each key passes through a file of a folder mktemp makes. Windows' writers and the
-# SSH config are checked in `make test ONLY=ssh-config`, under pwsh where it is installed, and the
-# import in `make test ONLY=gpg-import`.
+# The Android SSH writer names its files from the title too. Windows' writers and the SSH config are
+# checked in `make test ONLY=ssh-config`, under pwsh where it is installed.
 declare -A SSH_FILES=(
     [testdevice]='Second SSH Key.ssh|Test SSH Key.ssh'
     [standard-titles]='laptop@acme.ssh'
     [old-titles]='laptop@acme.ssh'
 )
-declare -A GPG_KEYS=(
-    [testdevice]=2
-    [standard-titles]=1
-    [old-titles]=1
-)
-GPG_TITLES=('Test GPG Key' 'Second GPG Key' 'me@example.com')
 before=$FAILURES
 for device in testdevice standard-titles old-titles; do
     # given the device's note
     # when
     ssh_files="$(render "$device" android .chezmoiscripts/run_after_android-001-create-ssh-keys.sh.tmpl |
         sed -n "s|^sshFile='\(.*\)'\$|\1|p" | sort | paste -sd'|' -)"
-    render "$device" linux .chezmoiscripts/run_after_linux-002-import-gpg-keys.sh.tmpl >"$TMP/gpg-$device" ||
-        fail "$device: the GPG import does not render"
-    gpg_keys="$(grep -cx 'import_gpg_key' "$TMP/gpg-$device" || true)"
     # then
     [[ "$ssh_files" == "${SSH_FILES[$device]}" ]] || fail "$device: the Android writer saves '$ssh_files', not '${SSH_FILES[$device]}'"
-    [[ "$gpg_keys" == "${GPG_KEYS[$device]}" ]] || fail "$device: the GPG import imports $gpg_keys keys, not ${GPG_KEYS[$device]}"
-    for title in "${GPG_TITLES[@]}"; do
-        if grep -qF "$title" "$TMP/gpg-$device"; then
-            fail "$device: the GPG import names something after the title '$title': $(grep -nF "$title" "$TMP/gpg-$device" | tr '\n' ' ')"
-        fi
-    done
 done
 if [[ "$FAILURES" -eq "$before" ]]; then
-    pass "the Android SSH writer names each file without the title's type, and the Linux GPG import names nothing after a title"
+    pass "the Android SSH writer names each file without the title's type"
 fi
 
 if [[ "$EXIT_CODE" -eq 0 ]]; then
