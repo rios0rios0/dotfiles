@@ -1227,10 +1227,12 @@ content.
    `install_aisync` runs `aisync self-update --force` after the install, as `install_terra` does with
    terra, so every run of the dependency installer moves aisync to its latest release; a failed
    update only warns. The hook's floor covers a machine whose installer has not run since a release
-   aifiles needs: `2.2.0` on both platforms, the first release that reads the post-quantum key
-   aifiles is encrypted to since 2026-12-15 (see "Age Keys"); the floors before it were `1.6.0` on
-   Linux (conversations, `--prefer` and the `sync.use_system_git` aifiles sets) and `1.7.0` on
-   Android (the exclusions in 10). On Linux an older aisync runs `self-update`. On Android, where
+   aifiles needs: `3.0.0` on both platforms since 2026-12-21, the first release that honours
+   `AGE_PQC_REQUIRED`, which every device sets to `YES`, so aisync refuses classic keys as age does
+   (see "Age Keys", 7). The floors before it were `2.2.0`, the first release that reads the
+   post-quantum key aifiles is encrypted to since 2026-12-15, and earlier `1.6.0` on Linux
+   (conversations, `--prefer` and the `sync.use_system_git` aifiles sets) and `1.7.0` on Android
+   (the exclusions in 10). On Linux an older aisync runs `self-update`. On Android, where
    releases carry no binary, the hook builds a missing or older aisync from source itself, as
    `install_aisync` does: the checkout at `~/Development/github.com/rios0rios0/aisync`, cloned or
    brought up to its default branch over HTTPS (no SSH key, no approval), then `make install` into
@@ -2861,7 +2863,8 @@ Repository").
 None is the SSH key that signs commits. The backup keys moved to post-quantum ones on 2026-12-15,
 each replacing a classic key. aisync's moved the same day, from the classic `aisync.age`, when
 `aisync key rekey` re-encrypted aifiles to it: aisync `2.2.0` is the first release that reads a
-post-quantum key, which is why the aisync hook holds every device at it (see "AI Rules Sync", 9).
+post-quantum key, and `3.0.0` the first that refuses classic ones under `AGE_PQC_REQUIRED` (7),
+which is why the aisync hook holds every device at `3.0.0` (see "AI Rules Sync", 9).
 On 2026-12-17, once the backups written since were post-quantum, the archives written to the
 classic backup keys were deleted, on the machines and in the personal OneDrive, and the three
 classic items were archived in 1Password. They were deleted from it on 2026-12-21, when
@@ -2931,8 +2934,10 @@ key file (see "No Ciphertext in the Repository"). The classic `chezmoi.age` was 
    | The systemd user units that run age: `omniroute-backup`, `secrets-backup` and `secrets-sync` | `Environment=AGE_PQC_REQUIRED=YES`, since a unit reads no `~/.zshenv`; their setup scripts reload systemd when a unit changes |
    | Windows | `run_after_windows-007-require-post-quantum-age.ps1` sets the user's variable on every apply when it is not `YES`, compared case-sensitively -- age takes no other spelling, and fails every command on any other value -- and tells the running programs, as the PowerShell PATH script does |
 
-   Only the `age` command reads the variable: neither `age-keygen` nor the age library, which aisync
-   uses, does. To open a file written to a classic key on purpose, with that key, run
+   The `age` command reads the variable, and so does aisync from `3.0.0`, the floor the aisync hook
+   holds every device at (see "AI Rules Sync", 9), wherever it encrypts, decrypts, makes or adds a
+   key; neither `age-keygen` nor the age library does. To open a file written to a classic key on
+   purpose, with that key, run
    `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT age -d -i <classic key> <file>` (on Windows, set
    `$env:AGE_PQC_REQUIRED = "ALLOW_ONLY_DECRYPT"` in that session first), which goes on refusing to
    encrypt to one.
@@ -2960,7 +2965,7 @@ Moving a key to a post-quantum one needs four more things:
   restores and `secrets-sync` run the `age` on `PATH`.
 - **aisync `2.2.0` or later on every device, for aifiles' key.** Earlier releases read no
   post-quantum key, so a device on one can pull nothing from a re-keyed aifiles; the aisync hook's
-  floor brings every device to it (see "AI Rules Sync", 9).
+  floor brings every device past it, to `3.0.0` since 2026-12-21 (see "AI Rules Sync", 9).
 - **The old key kept, for the backups already written to it** (1 and 6).
 
 `make test ONLY=export-keys` covers the Linux script against a stubbed `op.exe`, with either kind of
