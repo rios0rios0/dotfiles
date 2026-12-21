@@ -704,7 +704,6 @@ unset FAKE_OP_FAIL
 # An archive written before a key rotation opens with the key it replaced, which the export keeps
 # beside the new one as omniroute-backup-key.old-<UTC time>; a file there holding no age key is not
 # offered to age, which would give up on it.
-REPLACED_REF="$(chezmoi execute-template --config "$TMP/chezmoi.yaml" '{{ .ageKeys.omnirouteBackup.replaced }}')"
 reset
 command mv -f -- "$KEY_FILE" "$KEY_FILE.old-20261215T000000Z"
 age_keygen "$KEY_FILE"
@@ -717,16 +716,41 @@ else
     fail "an archive from before a key rotation: $(cat "$TMP/rotated.log")"
 fi
 rm -rf "$OMNIROUTE_BACKUP_DIR"
-# Without that key, the failure names where it is: the item in 1Password, and where to save it.
+# Without that key, the failure says where to save it, and names its item in 1Password only while
+# age-keys.yaml sets one as `replaced`, which it does while archives written to the old key remain.
 reset
 command mv -f -- "$KEY_FILE.old-20261215T000000Z" "$TMP/pre-rotation-key"
 if restore rotated-nokey --yes "$F/v2.tar.age"; then
     fail "an archive that no key here opens restores"
-elif [[ -n "$REPLACED_REF" ]] && grep -qF "$REPLACED_REF" "$TMP/rotated-nokey.log" && grep -qF "$KEY_FILE.old-" "$TMP/rotated-nokey.log" &&
+elif grep -qF "$KEY_FILE.old-" "$TMP/rotated-nokey.log" && ! grep -qF 'op://' "$TMP/rotated-nokey.log" &&
     ! called "$COMPOSE_CREATE"; then
-    pass "an archive that no key here opens is refused, naming the key it replaced and where to save it"
+    pass "an archive that no key here opens is refused, saying where to save the key it replaced, and naming no item while none is set"
 else
-    fail "the refusal does not name the replaced key ($REPLACED_REF): $(cat "$TMP/rotated-nokey.log")"
+    fail "the refusal without \`replaced\`: $(cat "$TMP/rotated-nokey.log")"
+fi
+REPLACED_REF='op://Private/fixture-replaced-key.age/private key'
+cat > "$TMP/chezmoi-replaced.yaml" <<EOF
+sourceDir: "$REPO_ROOT"
+data:
+  deviceName: "test-device"
+  ageKeys:
+    omnirouteBackup:
+      replaced: '$REPLACED_REF'
+EOF
+reset
+if ! chezmoi execute-template --config "$TMP/chezmoi-replaced.yaml" \
+    < "$REPO_ROOT/dot_local/bin/executable_omniroute-restore.tmpl" > "$TMP/omniroute-restore-replaced"; then
+    fail "the restore does not render with \`replaced\` set"
+else
+    chmod +x "$TMP/omniroute-restore-replaced"
+    if "$TMP/omniroute-restore-replaced" --yes "$F/v2.tar.age" < /dev/null > "$TMP/rotated-replaced.log" 2>&1; then
+        fail "an archive that no key here opens restores, with \`replaced\` set"
+    elif grep -qF "'$REPLACED_REF' in 1Password" "$TMP/rotated-replaced.log" && grep -qF "$KEY_FILE.old-" "$TMP/rotated-replaced.log" &&
+        ! called "$COMPOSE_CREATE"; then
+        pass "with \`replaced\` set, the refusal names its item in 1Password and where to save the key"
+    else
+        fail "the refusal does not name the replaced item ($REPLACED_REF): $(cat "$TMP/rotated-replaced.log")"
+    fi
 fi
 
 if [[ "$EXIT_CODE" -eq 0 ]]; then
