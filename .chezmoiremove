@@ -73,7 +73,7 @@ local-services/omniroute/compose.yaml
 # stopped managing the other two. Nothing decrypts with the key any more, and it still opens the
 # copies in the history from before 2026-12-16, which is no longer public but survives in old
 # clones and in private backups, so no machine should hold it. 1Password keeps `chezmoi-pq.age`;
-# the classic `chezmoi.age` was archived there on 2026-12-17.
+# the classic `chezmoi.age` was archived there on 2026-12-17 and deleted on 2026-12-21.
 # `.chezmoiignore` ignores `.ssh` on Linux, but that pattern matches `.ssh` alone, so the key inside
 # it is removed there too, as on Windows (`make test ONLY=chezmoiignore`). Android never had either.
 # The two files chezmoi stopped managing, `.azure/azureProfile.json` (the Azure CLI rewrites it) and

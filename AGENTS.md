@@ -2863,14 +2863,15 @@ classic `aisync.age`, when `aisync key rekey` re-encrypted aifiles to it: aisync
 first release that reads a post-quantum key, which is why the aisync hook holds every device at it
 (see "AI Rules Sync", 9). On 2026-12-17, once the backups written since were post-quantum, the
 archives written to the classic backup keys were deleted, on the machines and in the personal
-OneDrive, and the three classic items were archived in 1Password, whose Archive keeps them. Every
-device refuses classic keys since (7).
+OneDrive, and the three classic items were archived in 1Password, then deleted from it on
+2026-12-21: `replaced` names an item that no longer exists, and only records which key it was.
+Every device refuses classic keys since (7).
 
 The chezmoi key is retired. It decrypted the files the repository held encrypted -- as the SSH key
 that signs commits until 2026-10-27, then the classic `chezmoi.age`, and from 2026-12-15
 `chezmoi-pq.age` -- until the repository stopped holding them the same day, and no machine keeps the
 key file (see "No Ciphertext in the Repository"). The classic `chezmoi.age` was archived in
-1Password on 2026-12-17; `chezmoi-pq.age` stays.
+1Password on 2026-12-17 and deleted from it on 2026-12-21; `chezmoi-pq.age` stays.
 
 **Keep these:**
 
