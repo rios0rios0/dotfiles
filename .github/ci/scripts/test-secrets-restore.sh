@@ -193,7 +193,6 @@ fi
 # An archive written before a key rotation opens with the key it replaced, which the export keeps
 # beside the new one as <key>.old-<UTC time>; a file there holding no age key is not offered to age,
 # which would give up on it.
-REPLACED_REF="$(chezmoi execute-template --config "$TMP/chezmoi.yaml" '{{ .ageKeys.secretsBackup.replaced }}')"
 command mv -f -- "$KEY" "$KEY.old-20261215T000000Z"
 age_keygen "$KEY"
 printf 'not an age key\n' >"$KEY.old-notes"
@@ -204,15 +203,39 @@ if SECRETS_RESTORE_ROOT="$TMP/dest-rotated" "$RESTORE" --yes "$ARCHIVE" >/dev/nu
 else
     fail "an archive from before a key rotation did not open: $(cat "$TMP/rotated.log")"
 fi
-# Without that key, the failure names where it is: the item in 1Password, and where to save it.
+# Without that key, the failure says where to save it, and names its item in 1Password only while
+# age-keys.yaml sets one as `replaced`, which it does while archives written to the old key remain.
 command mv -f -- "$KEY.old-20261215T000000Z" "$TMP/pre-rotation-key"
 if SECRETS_RESTORE_ROOT="$TMP/dest-rotated2" "$RESTORE" --yes "$ARCHIVE" >/dev/null 2>"$TMP/rotated2.log"; then
     fail "an archive that no key here opens was restored"
-elif [[ -n "$REPLACED_REF" ]] && grep -qF "$REPLACED_REF" "$TMP/rotated2.log" && grep -qF "$KEY.old-" "$TMP/rotated2.log" &&
+elif grep -qF "$KEY.old-" "$TMP/rotated2.log" && ! grep -qF 'op://' "$TMP/rotated2.log" &&
     [[ ! -e "$TMP/dest-rotated2/.john" ]]; then
-    pass "an archive that no key here opens is refused, naming the key it replaced and where to save it"
+    pass "an archive that no key here opens is refused, saying where to save the key it replaced, and naming no item while none is set"
 else
-    fail "the refusal does not name the replaced key ($REPLACED_REF): $(cat "$TMP/rotated2.log")"
+    fail "the refusal without \`replaced\`: $(cat "$TMP/rotated2.log")"
+fi
+REPLACED_REF='op://Private/fixture-replaced-key.age/private key'
+cat > "$TMP/chezmoi-replaced.yaml" <<EOF
+sourceDir: "$REPO_ROOT"
+data:
+  deviceName: "test-device"
+  ageKeys:
+    secretsBackup:
+      replaced: '$REPLACED_REF'
+EOF
+mkdir -p "$TMP/dest-rotated3"
+if ! chezmoi execute-template --config "$TMP/chezmoi-replaced.yaml" < "$RESTORE_TEMPLATE" > "$TMP/secrets-restore-replaced"; then
+    fail "the restore does not render with \`replaced\` set"
+else
+    chmod +x "$TMP/secrets-restore-replaced"
+    if SECRETS_RESTORE_ROOT="$TMP/dest-rotated3" "$TMP/secrets-restore-replaced" --yes "$ARCHIVE" >/dev/null 2>"$TMP/rotated3.log"; then
+        fail "an archive that no key here opens was restored, with \`replaced\` set"
+    elif grep -qF "'$REPLACED_REF' in 1Password" "$TMP/rotated3.log" && grep -qF "$KEY.old-" "$TMP/rotated3.log" &&
+        [[ ! -e "$TMP/dest-rotated3/.john" ]]; then
+        pass "with \`replaced\` set, the refusal names its item in 1Password and where to save the key"
+    else
+        fail "the refusal does not name the replaced item ($REPLACED_REF): $(cat "$TMP/rotated3.log")"
+    fi
 fi
 
 if [[ "$EXIT_CODE" -eq 0 ]]; then

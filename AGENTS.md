@@ -1574,7 +1574,8 @@ An archive, `omniroute-<UTC stamp>.tar.age`, is age-encrypted to the backup key 
    encrypted to the key a rotation replaced, which the export keeps as
    `omniroute-backup-key.old-<UTC time>` (see "Age Keys", 1). `omniroute-restore` passes `age -d`
    the key and every such file beside it that holds an age secret key, and when none opens the
-   archive it names the old item -- `replaced` in `age-keys.yaml` -- and where to save it.
+   archive it says where to save the old key, naming its item while `age-keys.yaml` sets one as
+   `replaced` (only while archives written to that key remain).
 
 Restoring another device's archive makes it this machine's database: `omniroute-restore --device
 <name>` reads that device's folder, and the first backup afterwards goes to this device's own.
@@ -1608,8 +1609,8 @@ kept here and copied to the personal OneDrive. Setup and usage are in `.docs/sec
    loss or rotation strands another's archives. Its only copy off the machine is the 1Password item,
    which `chezmoi apply` fetches; a lost key means lost backups, so a generated-new one is never
    substituted. The archives written before a rotation stay encrypted to the key it replaced, which
-   the export keeps as `secrets-backup-key.old-<UTC time>` and `secrets-restore` tries, naming the
-   old item (`replaced` in `age-keys.yaml`) when no key here opens an archive.
+   the export keeps as `secrets-backup-key.old-<UTC time>` and `secrets-restore` tries; when no key
+   here opens an archive, it names the old item while `age-keys.yaml` sets one as `replaced`.
 2. **chezmoi never deletes unmanaged files, and this never re-adds them.** Dropping the folders from
    the source left them on each machine but out of the repository; the backup only reads them. It
    is not the watcher reborn: no inotify, no `chezmoi add`, nothing written back into the source.
@@ -2858,14 +2859,14 @@ Repository").
 | Home-secrets backups | `~/.ssh/secrets-backup-key` | `secrets-backup-pq.age` | post-quantum | WSL alone, where `secrets-backup` and `secrets-sync` run (see "Home-Secrets Backups" and "Home-Secrets Sync") |
 
 None is the SSH key that signs commits. The backup keys moved to post-quantum ones on 2026-12-15,
-each replacing a classic key, `replaced` in `age-keys.yaml`. aisync's moved the same day, from the
-classic `aisync.age`, when `aisync key rekey` re-encrypted aifiles to it: aisync `2.2.0` is the
-first release that reads a post-quantum key, which is why the aisync hook holds every device at it
-(see "AI Rules Sync", 9). On 2026-12-17, once the backups written since were post-quantum, the
-archives written to the classic backup keys were deleted, on the machines and in the personal
-OneDrive, and the three classic items were archived in 1Password, then deleted from it on
-2026-12-21: `replaced` names an item that no longer exists, and only records which key it was.
-Every device refuses classic keys since (7).
+each replacing a classic key. aisync's moved the same day, from the classic `aisync.age`, when
+`aisync key rekey` re-encrypted aifiles to it: aisync `2.2.0` is the first release that reads a
+post-quantum key, which is why the aisync hook holds every device at it (see "AI Rules Sync", 9).
+On 2026-12-17, once the backups written since were post-quantum, the archives written to the
+classic backup keys were deleted, on the machines and in the personal OneDrive, and the three
+classic items were archived in 1Password. They were deleted from it on 2026-12-21, when
+`age-keys.yaml` stopped naming the backup keys' ones as `replaced`. Every device refuses classic
+keys since (7).
 
 The chezmoi key is retired. It decrypted the files the repository held encrypted -- as the SSH key
 that signs commits until 2026-10-27, then the classic `chezmoi.age`, and from 2026-12-15
@@ -2938,8 +2939,10 @@ key file (see "No Ciphertext in the Repository"). The classic `chezmoi.age` was 
 
 **Rotating a key:** create the new item the same way (`age-keygen`, then `op item create` from a
 JSON template on stdin, so the private key never reaches an argument list), and put its reference
-and public key in `age-keys.yaml` -- for a backup key, the old item's reference as `replaced`. The
-next apply on each machine replaces the key file by itself, keeping its predecessor beside it.
+and public key in `age-keys.yaml` -- for a backup key, the old item's reference as `replaced`, which
+the restore names when no key opens an archive; drop it, and the old item, once no archive written
+to the old key remains. The next apply on each machine replaces the key file by itself, keeping its
+predecessor beside it.
 
 aifiles' key moves with `aisync key rekey --new-key <file>`, run once, on one device whose clone is
 clean and current, with `--dry-run` first. It re-encrypts everything in aifiles to the new key,

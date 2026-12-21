@@ -234,7 +234,8 @@ restores the gateway on its own, and copies it off the machine:
   generated key.** A rotation keeps the key it replaces as
   `~/.ssh/omniroute-backup-key.old-<UTC time>`, and `omniroute-restore` tries every such key, so
   the archives written before it still restore; on a machine without the old key, save the
-  `replaced` item's `private key` field as `~/.ssh/omniroute-backup-key.old-<any name>`, mode 600.
+  `private key` field of the item `replaced` names (set in `age-keys.yaml` while such archives
+  remain) as `~/.ssh/omniroute-backup-key.old-<any name>`, mode 600.
   An old key that is classic opens its archives only on purpose, since every device refuses
   classic keys: put `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT` in front of `omniroute-restore` (see "Age
   Keys", 7, in `AGENTS.md`).

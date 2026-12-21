@@ -72,15 +72,16 @@ generate a new one in its place — it would decrypt none of the archives alread
 
 To rotate it, follow "Rotating a key" in AGENTS.md's "Age Keys" section: a new `age-keygen`
 identity, a new item, its reference and recipient in `age-keys.yaml`, and the old item's reference
-as `replaced`. The next apply renames the old key to `~/.ssh/secrets-backup-key.old-<UTC time>`
-before writing the new one, and `secrets-restore` tries every such key, so the archives taken before
-the rotation still restore. On a machine without the old key, a restore that no key opens names the
-`replaced` item: save its `private key` field as `~/.ssh/secrets-backup-key.old-<any name>`, mode
-600. Re-encrypting the archives worth keeping (`age -d -i <old> | age -e -a -r <new>`) frees them
-from the old key altogether. An old key that is classic opens its archives only on purpose, since
-every device refuses classic keys: put `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT` in front of
-`secrets-restore`, or of that `age -d` (see "Age Keys", 7, in AGENTS.md). The sync republishes its
-snapshots with the new key by itself (`.docs/secrets-sync.md`).
+as `replaced`, kept until no archive written to the old key remains. The next apply renames the old
+key to `~/.ssh/secrets-backup-key.old-<UTC time>` before writing the new one, and `secrets-restore`
+tries every such key, so the archives taken before the rotation still restore. On a machine without
+the old key, a restore that no key opens names the `replaced` item while one is set: save its
+`private key` field as `~/.ssh/secrets-backup-key.old-<any name>`, mode 600. Re-encrypting the
+archives worth keeping (`age -d -i <old> | age -e -a -r <new>`) frees them from the old key
+altogether. An old key that is classic opens its archives only on purpose, since every device
+refuses classic keys: put `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT` in front of `secrets-restore`, or
+of that `age -d` (see "Age Keys", 7, in AGENTS.md). The sync republishes its snapshots with the new
+key by itself (`.docs/secrets-sync.md`).
 
 ## Settings
 
