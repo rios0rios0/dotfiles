@@ -89,7 +89,7 @@ case "${args[0]}" in
     version) echo "aisync $(cat "$AISYNC_VERSION_FILE")" ;;
     self-update)
         [[ "${AISYNC_UPDATE_FAIL:-}" == 1 ]] && exit 1
-        echo "${AISYNC_UPDATE_TO:-2.2.0}" >"$AISYNC_VERSION_FILE"
+        echo "${AISYNC_UPDATE_TO:-3.0.0}" >"$AISYNC_VERSION_FILE"
         ;;
     init)
         if [[ "${AISYNC_INIT_FAIL:-}" == 1 ]]; then
@@ -141,7 +141,7 @@ release_source() {
     git -C "$TMP/aisync-work" tag "$1"
     git -C "$TMP/aisync-work" push -q "$SOURCE_REMOTE" HEAD:refs/heads/main "refs/tags/$1"
 }
-release_source v2.2.1
+release_source v3.0.1
 printf '[url "%s"]\n\tinsteadOf = https://github.com/rios0rios0/aisync.git\n' "$SOURCE_REMOTE" >>"$TMP/gitconfig"
 printf '[core]\n\tsshCommand = ssh.exe\n[url "%s"]\n\tinsteadOf = https://github.com/rios0rios0/aisync.git\n' \
     "$TMP/gone/aisync.git" >"$TMP/gitconfig-offline"
@@ -200,7 +200,7 @@ export AISYNC_LOG="$TMP/aisync.log" AISYNC_SSH_LOG="$TMP/ssh.log" AISYNC_VERSION
 export AISYNC_REMOTE="$REMOTE"
 
 # reset: a machine that never synced, holding a few local files in aisync's scope (and two that
-# are not), aifiles' key, and aisync 2.2.0, the minimum on both platforms.
+# are not), aifiles' key, and aisync 3.0.0, the minimum on both platforms.
 reset() {
     rm -rf "${TMP:?}/home" "$TMP/tmp"
     mkdir -p "$TMP/home/.claude/skills/sentry-cli" "$TMP/home/.claude/skills/synced/x" \
@@ -212,7 +212,7 @@ reset() {
     echo "local memory" >"$TMP/home/.claude/projects/-p/memory/MEMORY.md"
     echo '{}' >"$TMP/home/.config/opencode/opencode.json"
     cp "$TMP/aifiles.id" "$TMP/home/.config/aisync/key.txt"
-    echo "2.2.0" >"$AISYNC_VERSION_FILE"
+    echo "3.0.0" >"$AISYNC_VERSION_FILE"
     : >"$AISYNC_LOG"
     : >"$AISYNC_SSH_LOG"
     : >"$MAKE_LOG"
@@ -390,9 +390,10 @@ else
 fi
 mv "$TMP/aisync" "$TMP/bin/aisync"
 
-# given an aisync older than the minimum
+# given an aisync older than the minimum: 2.3.0, the last release before it, which reads aifiles'
+# key but not AGE_PQC_REQUIRED
 reset
-echo "2.1.4" >"$AISYNC_VERSION_FILE"
+echo "2.3.0" >"$AISYNC_VERSION_FILE"
 # when / then: Linux upgrades it and goes on; a failed upgrade stops before any clone
 rc="$(run "$TMP/linux.sh")"
 if [[ "$rc" == 0 ]] && grep -q '^self-update --force$' "$AISYNC_LOG" && grep -q "$PULLED" "$AISYNC_LOG"; then
@@ -549,30 +550,31 @@ else
     fail "Android with another key and a wrong identity: rc=$rc, $(cat "$TMP/out")"
 fi
 
-# given Android with an aisync older than its minimum, and no checkout of its source yet
+# given Android with an aisync older than its minimum (2.3.0, as on Linux), and no checkout of its
+# source yet
 reset
-echo "2.1.4" >"$AISYNC_VERSION_FILE"
+echo "2.3.0" >"$AISYNC_VERSION_FILE"
 src="$TMP/home/Development/github.com/rios0rios0/aisync"
 # when the hook runs
 rc="$(run "$TMP/android-with-key.sh")"
 # then the source is cloned (from the local repository git reaches in place of GitHub's HTTPS URL),
 # built into ~/.local/bin, and the sync goes on with the new build, never self-updating
 if [[ "$rc" == 0 && -d "$src/.git" && -x "$TMP/home/.local/bin/aisync" ]] &&
-    grep -qxF -e "-C $src install" "$MAKE_LOG" && [[ "$(cat "$AISYNC_VERSION_FILE")" == 2.2.1 ]] &&
-    ! grep -q 'self-update' "$AISYNC_LOG" && grep -q "aisync 2.1.4 is older than the 2.2.0 aifiles needs; rebuilding it" "$TMP/out" &&
-    grep -q "built aisync 2.2.1 into $TMP/home/.local/bin/aisync" "$TMP/out" && grep -q 'in sync with aifiles' "$TMP/out"; then
+    grep -qxF -e "-C $src install" "$MAKE_LOG" && [[ "$(cat "$AISYNC_VERSION_FILE")" == 3.0.1 ]] &&
+    ! grep -q 'self-update' "$AISYNC_LOG" && grep -q "aisync 2.3.0 is older than the 3.0.0 aifiles needs; rebuilding it" "$TMP/out" &&
+    grep -q "built aisync 3.0.1 into $TMP/home/.local/bin/aisync" "$TMP/out" && grep -q 'in sync with aifiles' "$TMP/out"; then
     pass "Android builds an older aisync from source, and syncs with it"
 else
     fail "Android rebuild: rc=$rc, make: $(cat "$MAKE_LOG"), $(cat "$TMP/out")"
 fi
 # given that checkout, behind a newer release, and an aisync older than the minimum again
-release_source v2.2.2
+release_source v3.0.2
 echo "2.1.4" >"$AISYNC_VERSION_FILE"
 : >"$MAKE_LOG"
 rc="$(run "$TMP/android-with-key.sh")"
 # then the checkout is brought up to the source's main, and the newer release is built
-if [[ "$rc" == 0 && "$(git -C "$src" describe --tags --abbrev=0)" == v2.2.2 && "$(cat "$AISYNC_VERSION_FILE")" == 2.2.2 ]] &&
-    grep -qxF -e "-C $src install" "$MAKE_LOG" && grep -q 'built aisync 2.2.2' "$TMP/out"; then
+if [[ "$rc" == 0 && "$(git -C "$src" describe --tags --abbrev=0)" == v3.0.2 && "$(cat "$AISYNC_VERSION_FILE")" == 3.0.2 ]] &&
+    grep -qxF -e "-C $src install" "$MAKE_LOG" && grep -q 'built aisync 3.0.2' "$TMP/out"; then
     pass "Android brings an existing checkout up to its default branch before building"
 else
     fail "Android rebuild of a checkout: rc=$rc, $(cat "$TMP/out")"

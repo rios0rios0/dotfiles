@@ -17,6 +17,8 @@ set -euo pipefail
 
 {{ template "lib-aifiles-sync.sh" }}
 
-# 2.2.0: the first aisync that reads the post-quantum key aifiles is encrypted to since 2026-12-15
-# (1.6.0 brought conversations and memories, --prefer, and the sync.use_system_git its config sets)
-aifiles_sync {{ .ageKeys.aisync.recipient | squote }} '2.2.0' self-update
+# 3.0.0: the first aisync that honours AGE_PQC_REQUIRED, which every device sets to YES, so that it
+# refuses classic keys as age does ("Age Keys", 7, in CLAUDE.md). 2.2.0 brought reading the
+# post-quantum key aifiles is encrypted to since 2026-12-15, and 1.6.0 conversations and memories,
+# --prefer, and the sync.use_system_git its config sets.
+aifiles_sync {{ .ageKeys.aisync.recipient | squote }} '3.0.0' self-update

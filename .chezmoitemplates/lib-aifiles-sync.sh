@@ -11,8 +11,9 @@
 #   aifiles_sync <recipient> <minimum aisync> <self-update|rebuild> [identity]
 #
 # recipient   the public key aifiles is encrypted to (.chezmoidata/age-keys.yaml)
-# minimum     the oldest aisync that reads aifiles as it is: its config.yaml, and the kind of key
-#             it is encrypted to
+# minimum     the oldest aisync that reads aifiles as it is -- its config.yaml, and the kind of
+#             key it is encrypted to -- and keeps to the age policy every device sets
+#             (AGE_PQC_REQUIRED)
 # self-update an older aisync upgrades itself (Linux: releases carry its binaries);
 # rebuild     a missing or older aisync is built from source (Termux: releases carry no Android
 #             binary), the way the Android installer's install_aisync builds it
