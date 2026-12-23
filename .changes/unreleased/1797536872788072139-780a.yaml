@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed every Windows script failing when chezmoi, run from a PowerShell 7 prompt, ran it with Windows PowerShell, as it does from a prompt of the Microsoft Store''s build and always before `2.69.4`: Windows PowerShell inherited PowerShell 7''s `PSModulePath` and could not find `Get-FileHash`, `Expand-Archive`, `Get-Acl` or `Get-AuthenticodeSignature`, which stopped the apply at the OpenSSH install. Each script that runs on every apply or when it changes now sets Windows PowerShell''s own module path first'
-time: '2026-12-17T19:47:52.788072139Z'

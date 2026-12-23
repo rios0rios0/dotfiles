@@ -1,3 +1,0 @@
-kind: 'Changed'
-body: 'changed the failure `secrets-restore` and `omniroute-restore` print for an archive no key opens to say that the item of the key a rotation replaced may have to be restored from 1Password''s Archive first, as the classic backup keys'' items were archived on 2026-12-17, and that an archive written to a classic key also needs `AGE_PQC_REQUIRED=ALLOW_ONLY_DECRYPT` in front of the restore'
-time: '2026-12-17T18:36:26.728281443Z'

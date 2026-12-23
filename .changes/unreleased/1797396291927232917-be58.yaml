@@ -1,3 +1,0 @@
-kind: 'Changed'
-body: 'replaced every reference to the pull requests, issues and commits of the history before 2026-12-16, which is no longer public and whose pull request and issue numbers the new history reuses, with what each changed, when and why, and rewrote "History Before 2026-12-16" in `AGENTS.md`, to which the home guide now points, to say why the history restarted twice and how a clone made before 2026-12-16 03:05 UTC moves onto the new one'
-time: '2026-12-16T04:44:51.927179087Z'

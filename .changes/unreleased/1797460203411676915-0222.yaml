@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the SSH config naming key files nothing writes: `dot_ssh/config.tmpl` now takes each key''s file from `.chezmoitemplates/lib-key-file.tmpl`, the decision every SSH and PEM key writer on Windows and Android reads, and leaves out, with an `[ssh-config] WARN`, the hosts of a key they all skip, one whose file name they refuse, that is empty or missing a field, or that holds the line ending the Android writers'' here-documents. It also writes a `%` of a key''s file name as `%%`, which OpenSSH would otherwise expand in `IdentityFile` as a token'
-time: '2026-12-16T22:30:03.411622024Z'

@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed a key whose title holds a `:` inside its name, such as `ssh:laptop@host:22`, which `.chezmoitemplates/lib-item-file-name.tmpl` keeps, since it drops only the title''s leading `<type>:`: Windows read the path as a stream of another file, so the key went into a hidden stream and the file the SSH config names did not exist. Every SSH and PEM key writer, on Windows and on Android, now skips with a warning a key whose file name holds a `:`, a `/` or a `\`, which `.chezmoitemplates/lib-unsafe-file-name.tmpl` refuses, the Android PEM writer''s own `/` check among them'
-time: '2026-12-16T21:32:28.506184421Z'

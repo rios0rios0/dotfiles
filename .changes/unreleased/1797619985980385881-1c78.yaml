@@ -1,3 +1,0 @@
-kind: 'Security'
-body: 'made 1Password''s SSH agent on each Windows device offer only the SSH keys its device note lists, in the note''s order, through the agent''s own config, `%LOCALAPPDATA%\1Password\config\ssh\agent.toml`, which `AppData/Local/1Password/config/ssh/agent.toml.tmpl` renders from the note''s `ssh:` lines by item ID: any host the SSH config does not pin was offered every key the agent held, 13 of them, keys no note lists and one from another account among them, and WSL, whose `ssh.exe` reaches the same agent, now gets the same list. A note that lists no key the agent can offer renders no file, which keeps the agent''s default, and deleting the file brings that default back at once'
-time: '2026-12-18T18:53:05.980385881Z'

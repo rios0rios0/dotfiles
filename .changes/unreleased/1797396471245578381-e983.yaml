@@ -1,3 +1,0 @@
-kind: 'Changed'
-body: 'named the 1Password items a device note lists after one shape, `<context>@<target>.<type>` with no spaces, as the SSH, GPG and PEM keys already were, and let a Docker registry item without a `registry name` field take the registry''s host from a name of that shape; "Item names" in `AGENTS.md` gives each type''s shape'
-time: '2026-12-16T04:47:51.245578381Z'

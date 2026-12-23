@@ -1,3 +1,0 @@
-kind: 'Security'
-body: 'removed the GPG import, which in earlier versions handed each key''s password to `gpg` as an argument, where any local user can read it in `/proc/<pid>/cmdline`, pasted the key and its password into double-quoted shell strings, where a `$`, a backtick or a `"` ran or broke the script, and wrote the key, readable by every user of the device, to a file of `~/.gpg` named after the item''s title, which only a run that succeeded deleted: a `~/.gpg` still on a device may hold a key, and is shredded and deleted by hand'
-time: '2026-12-16T22:30:03.371545507Z'
