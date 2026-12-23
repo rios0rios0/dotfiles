@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the dependency installer, the WSL setup and the known-hosts scan, the Windows `run_once_` scripts, still running without Windows PowerShell''s own module path: from a PowerShell 7 prompt the installer only warned about each download that failed for want of it, such as RustDesk''s or PowerPanel Business''s, and was then recorded as done, so the package stayed missing for good. They set it first now too, and therefore run once more on every Windows device: the installer installs whatever is missing, and the WSL setup runs `wsl --update` and may ask again about moving WSL''s disks'
-time: '2026-12-17T21:33:41.761914942Z'

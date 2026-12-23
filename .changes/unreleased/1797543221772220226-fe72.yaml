@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the Windows known-hosts scan emptying `~\.ssh\known_hosts` each time it ran again, which dropped the key of every host but the git hosts it scans, for WSL''s `ssh.exe` too, which reads the same file: it now creates the file only where it is missing and adds only the keys it lacks, warns about a key that changed with the `ssh-keygen -R` that removes it, and signs in with public-key authentication off, so a scan never asks 1Password for a signature'
-time: '2026-12-17T21:33:41.772220226Z'

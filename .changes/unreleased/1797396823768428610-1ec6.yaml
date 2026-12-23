@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'read the Compose project''s images whole before the OmniRoute start script looks for the pinned image, since `grep -m1` reading a pipe could fail the pipeline under `pipefail` and drop the warning about a gateway that runs another image than the pin (shellcheck 0.12''s SC2337)'
-time: '2026-12-16T04:53:43.768428610Z'

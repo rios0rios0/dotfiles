@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'dated the history restart 2026-12-16 in `AGENTS.md` and in the home guide, which tell every agent never to push from a clone made before it, and dropped the `.gitleaksignore` entries for the first restart''s root commit, whose two test strings the new root commit no longer holds'
-time: '2026-12-16T03:13:38.817533827Z'
