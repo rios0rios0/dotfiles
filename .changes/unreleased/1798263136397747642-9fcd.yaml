@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed every commit on Linux being refused while the GitGuardian workspace had no calls left for the month, which left `--no-verify`, and so no scan at all, as the only way to commit: the global pre-commit hook now has gitleaks scan the staged lines then, with its own rules and the shared pipelines'', and refuses the commit when it finds a secret or cannot scan; any other ggshield failure, and a machine without gitleaks, still refuses it'
+time: '2026-12-26T05:32:16.39761187Z'
