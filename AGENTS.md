@@ -147,6 +147,7 @@ that way:
 | `ssh-agent-config` | the 1Password SSH agent's config Windows renders from the device note's `ssh:` lines: its SSH Key items by ID, in the note's order, each once, byte for byte, with a Secure Note and an SSH Key item without an ID under `ssh:` left out, and the PEM and GPG lines; each key offered and each item left out named; every line a comment, a blank line, `[[ssh-keys]]` or its one item; the same file, with CRLF line endings and no other CR, from a checkout under `core.autocrlf`; nothing at all, with a warning, for a note that lists no key the agent can offer; and a real apply in a sandbox home writing the file, then deleting it once the note lists no such key |
 | `item-names` | how a device note names its items ("Item names"): the parser's reading of each line, the old shape's in any case; the file each title gives, never with its type; the names no key file may have, holding a `:`, a `/` or a `\`, a character no Windows file name may hold or a `${`, and a `%` and a `$` allowed; the warnings about the old shape and about `gpg:` lines, once a line, from their script alone (a real apply in a sandbox), the new title the first names keeping the item's files; every template that reads the note rendering the same bytes for the same items titled either way; no template asking 1Password for the item a `gpg:` line names or saying anything about the line; and the Android SSH writer's file names |
 | `home-agents` | the home guide (~/AGENTS.md): each platform's guide, its own writer, the writers in a sandbox home (Windows' under pwsh, skipped without it), no ~/CLAUDE.md |
+| `ggshield-hook` | the global pre-commit hook (Linux): ggshield's part kept whole; gitleaks scanning the staged lines only while no GitGuardian calls are left, any other failure refused; with the real gitleaks (CI installs it), a secret refused and never printed in a first commit, a worktree, under `git commit -a` and a git told to colour its diff, and a commit whose diff git cannot give refused |
 | `git-identities` | each workspace's git identity and the key its remotes on a provider's own SSH host connect through: the identities and workspaces read from the device note, its lines of either shape, the unusable ones skipped, the includes per platform (none on Windows, no rewrites on bare-metal Linux), the rewrites in step with the SSH config's hosts, the writers in a sandbox home, and real commits and remotes inside, between and outside nested workspaces, a clone included |
 
 The seven tests that make age keys (`aifiles-sync`, `export-keys`, `omniroute-backup`,
@@ -2419,6 +2420,40 @@ each platform, the rewrites against the rendered SSH config, the writers in a sa
 commits inside, between and outside nested workspaces, in a worktree placed elsewhere and in a
 repository with an email of its own, and the URL git connects to in those repositories, in both URL
 forms and in a clone, through a stand-in for ssh.
+
+## The Pre-Commit Secret Scan
+
+On Linux, `core.hooksPath` in `dot_gitconfig.tmpl` points every repository at one pre-commit hook,
+which ggshield writes: GitGuardian scans the staged lines, and a commit that holds a secret is
+refused. So is every commit ggshield cannot scan, and a workspace has a limited number of calls a
+month. In December 2026 they ran out: no commit went through on the machine but with `--no-verify`,
+which nothing scans. `run_after_linux-004-install-ggshield-hook.sh` now adds a part of our own after
+ggshield's, and gitleaks scans the staged lines while no calls are left.
+
+**Keep these:**
+
+1. **gitleaks steps in for one failure only.** ggshield has to exit 128 and `ggshield quota --json`
+   has to say that no calls remain: 128 is its code for every failure without one of its own. A
+   finding (1), a refused token (3), a server that does not answer (4) and a quota that cannot be
+   read refuse the commit, as before.
+2. **A clean scan exits 0 and prints nothing, and the hook checks both.** gitleaks 8.30.1 exits 0
+   when git cannot give it the diff (a `textconv` filter that fails), having only printed git's
+   error. Under `--log-level error` it prints findings and errors alone, so any output refuses the
+   commit. A file git treats as binary (`-diff` in `.gitattributes`) is scanned by neither tool.
+3. **Git's colours are off for that scan.** gitleaks reads what `git diff` prints, and finds nothing
+   in it under `color.ui=always` or `color.diff=always`. The hook adds `color.diff=false` to
+   `GIT_CONFIG_PARAMETERS`, where `git -c` puts its settings, because git reads it last: a
+   `git -c color.diff=always commit` wins over `GIT_CONFIG_COUNT`, and a secret would go through.
+4. **The rule sets are CI's two.** gitleaks' own, or the repository's `.gitleaks.toml`, and then the
+   one in the `rios0rios0/pipelines` checkout, where there is one. A false positive goes into the
+   repository's `.gitleaksignore` as the fingerprint the hook prints, `<file>:<rule>:<line>`, which
+   CI's scan of the history honours too.
+5. **Nothing here installs gitleaks.** The shared pipelines' `make sast` installs the release it
+   pins into `~/.local/bin` and replaces any other, so an install here would fight it. Without
+   gitleaks the commit is refused, and the hook says that nothing scanned it.
+
+`make test ONLY=ggshield-hook` makes real commits through the hook in a sandbox home, with a
+stand-in for ggshield, so that no call is spent, and the real gitleaks, which CI installs.
 
 ## Windows PowerShell's Module Path (Every Windows Script)
 

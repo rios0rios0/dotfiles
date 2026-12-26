@@ -7,9 +7,11 @@ on:
     branches: [ 'main' ]
 
 env:
-  # Release installed by the test jobs below. Bump it here; the archive is verified
-  # against the checksums file published with that release before it is installed.
+  # Releases installed by the jobs below. Bump them here; each archive is verified
+  # against the checksums file published with its release before it is installed.
   CHEZMOI_VERSION: '2.72.1'
+  # The release rios0rios0/pipelines pins, which is the one the machines run.
+  GITLEAKS_VERSION: '8.30.1'
 
 # One pipeline, run as stages in order: code-check, security, tests, delivery. Every job of a
 # stage `needs:` every job of the stage before it, so a stage starts only once the previous
@@ -89,13 +91,15 @@ jobs:
         with:
           fetch-depth: 0
       - name: 'Install gitleaks'
-        env:
-          GITLEAKS_VERSION: '8.24.0'
         run: |
-          curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 1 -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
-          tar -xzf gitleaks.tar.gz gitleaks
-          sudo mv gitleaks /usr/local/bin/
-          rm gitleaks.tar.gz
+          cd "$(mktemp -d)"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 1 -o "$archive" "$base/$archive"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 1 -o checksums.txt "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          sha256sum --check --ignore-missing checksums.txt
+          tar -xzf "$archive" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
       - name: 'Run gitleaks'
         run: 'gitleaks detect --source . --verbose'
 
@@ -121,6 +125,18 @@ jobs:
           sha256sum --check --ignore-missing checksums.txt
           tar -xzf "$archive" chezmoi
           sudo install -m 0755 chezmoi /usr/local/bin/chezmoi
+      # test-ggshield-hook commits through the global pre-commit hook with the real gitleaks, and
+      # fails on CI without one.
+      - name: 'Install gitleaks'
+        run: |
+          cd "$(mktemp -d)"
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          base="https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 1 -o "$archive" "$base/$archive"
+          curl -fsSL --proto '=https' --proto-redir '=https' --max-redirs 1 -o checksums.txt "$base/gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          sha256sum --check --ignore-missing checksums.txt
+          tar -xzf "$archive" gitleaks
+          sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
       - name: 'Install jq, sqlite3 and zsh'
         run: 'sudo apt-get install -y jq sqlite3 zsh'
       # The Atuin release the Linux installer pins, through its own `install_atuin` (SHA-256
