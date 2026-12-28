@@ -244,10 +244,13 @@ else
     fail "first sync: rc=$rc, $(cat "$TMP/out"), calls: $(cat "$AISYNC_LOG")"
 fi
 backup="$(find "$TMP/tmp" -name before.tar.gz)"
+# The listing is read whole, not through `tar | grep -q`: grep stops at its first match, which can
+# kill tar, and pipefail then reports a file that is there as missing.
 if [[ -n "$backup" && "$(stat -c '%a' "$backup")" == 600 && "$(stat -c '%a' "${backup%/*}")" == 700 ]] &&
-    tar -tzf "$backup" | grep -qx '.claude/settings.json' && tar -tzf "$backup" | grep -qx '.claude/skills/sentry-cli/SKILL.md' &&
-    tar -tzf "$backup" | grep -qx '.claude/projects/-p/memory/MEMORY.md' &&
-    ! tar -tzf "$backup" | grep -q 'synced\|opencode.json'; then
+    listing="$(tar -tzf "$backup")" && grep -qx '.claude/settings.json' <<<"$listing" &&
+    grep -qx '.claude/skills/sentry-cli/SKILL.md' <<<"$listing" &&
+    grep -qx '.claude/projects/-p/memory/MEMORY.md' <<<"$listing" &&
+    ! grep -q 'synced\|opencode.json' <<<"$listing"; then
     pass "the first sync backs up what it may replace to a private directory in \$TMPDIR, and nothing else"
 else
     fail "first-sync backup: ${backup:-none}, $(tar -tzf "$backup" 2>/dev/null | tr '\n' ' ')"
