@@ -1,0 +1,3 @@
+kind: 'Fixed'
+body: 'fixed the `windows-module-path` test failing at random on a busy machine, each time on another script whose module-path block was right: it read the block through `tail | head`, and when `head` finished first the closed pipe could kill `tail`, which `pipefail` reported as a block that differs; `sed` now reads the block, and a new case, a script longer than a pipe holds, fails every time with the old check'
+time: '2026-12-27T23:55:14.8698723Z'
