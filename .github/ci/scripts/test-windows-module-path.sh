@@ -57,7 +57,9 @@ script_problem() {
         echo "holds no module-path block"
         return 0
     fi
-    if ! tail -n +"$start" -- "$script" | head -n "$BLOCK_LINES" | cmp -s - "$BLOCK"; then
+    # Not `tail | head`: head closes the pipe once it has its lines, which can kill tail, and
+    # pipefail then reports a block that is right as one that differs.
+    if ! sed -n "$start,$((start + BLOCK_LINES - 1))p" -- "$script" | cmp -s - "$BLOCK"; then
         echo "holds a module-path block that differs from the one every script holds"
         return 0
     fi
@@ -145,6 +147,15 @@ EOF
     printf '\n{{ template "lib-key-writer.ps1" }}\n{{ end -}}\n'
 } >"$fixtures/after-actions.ps1.tmpl"
 expect_problem "a block after template actions that print nothing" "$fixtures/after-actions.ps1.tmpl" ""
+
+# given a script longer than a pipe holds, which makes a check that stops reading at the end of the
+# block fail every time instead of now and then
+# when script_problem reads it / then it has no problem
+{
+    cat "$BLOCK"
+    printf '# line %d after the block\n' {1..10000}
+} >"$fixtures/long.ps1"
+expect_problem "a block at the top of a long script" "$fixtures/long.ps1" ""
 
 # given a script that runs a line of code before its block
 # when script_problem reads it / then that line is named

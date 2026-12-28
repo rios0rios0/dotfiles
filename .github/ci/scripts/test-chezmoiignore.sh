@@ -101,9 +101,12 @@ check_platform() {
         return
     }
 
+    # Each check reads a here-string, not `echo | grep -q`: grep stops at its first match, which can
+    # kill the echo, and pipefail then reports a pattern that is there as missing.
+
     # Check patterns that must be in the ignore list (i.e., excluded)
     for pattern in "${must_ignore[@]}"; do
-        if ! echo "$rendered" | grep -qF "$pattern"; then
+        if ! grep -qF "$pattern" <<<"$rendered"; then
             echo "[test-chezmoiignore] FAIL ($label): expected '$pattern' to be IGNORED but it was not" >&2
             EXIT_CODE=1
         fi
@@ -111,7 +114,7 @@ check_platform() {
 
     # Check patterns that must NOT be in the ignore list (i.e., included)
     for pattern in "${must_include[@]}"; do
-        if echo "$rendered" | grep -qF "$pattern"; then
+        if grep -qF "$pattern" <<<"$rendered"; then
             echo "[test-chezmoiignore] FAIL ($label): expected '$pattern' to be INCLUDED but it was ignored" >&2
             EXIT_CODE=1
         fi
@@ -119,13 +122,13 @@ check_platform() {
 
     # The same two checks against whole lines
     for pattern in "${must_ignore_line[@]}"; do
-        if ! echo "$rendered" | grep -qxF "$pattern"; then
+        if ! grep -qxF "$pattern" <<<"$rendered"; then
             echo "[test-chezmoiignore] FAIL ($label): expected the line '$pattern' to be IGNORED but it was not" >&2
             EXIT_CODE=1
         fi
     done
     for pattern in "${must_include_line[@]}"; do
-        if echo "$rendered" | grep -qxF "$pattern"; then
+        if grep -qxF "$pattern" <<<"$rendered"; then
             echo "[test-chezmoiignore] FAIL ($label): expected the line '$pattern' to be INCLUDED but it was ignored" >&2
             EXIT_CODE=1
         fi
