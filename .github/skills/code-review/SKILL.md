@@ -33,13 +33,6 @@ guide disagree, the guide wins and this file should be corrected in the same pul
 | Topic | Page |
 |-------|------|
 | YAML Conventions — `.yaml`, single quotes, unquoted scalars | [YAML](https://github.com/rios0rios0/guide/wiki/YAML) |
-| Python — the Zen and the toolchain | [Python](https://github.com/rios0rios0/guide/wiki/Python) |
-| Python Conventions — naming and meaningful comments | [Python-Conventions](https://github.com/rios0rios0/guide/wiki/Python-Conventions) |
-| Python Formatting and Linting — Black, isort, Flake8 | [Python-Formatting-and-Linting](https://github.com/rios0rios0/guide/wiki/Python-Formatting-and-Linting) |
-| Python Type System — type hints everywhere | [Python-Type-System](https://github.com/rios0rios0/guide/wiki/Python-Type-System) |
-| Python Logging — Loguru | [Python-Logging](https://github.com/rios0rios0/guide/wiki/Python-Logging) |
-| Python Testing — pytest and BDD blocks | [Python-Testing](https://github.com/rios0rios0/guide/wiki/Python-Testing) |
-| Python Project Structure | [Python-Project-Structure](https://github.com/rios0rios0/guide/wiki/Python-Project-Structure) |
 | Mapper Design Pattern — replacing `switch`/`case` | [Mapper-Design-Pattern](https://github.com/rios0rios0/guide/wiki/Mapper-Design-Pattern) |
 | Git Flow — branches, commits, SemVer, breaking changes | [Git-Flow](https://github.com/rios0rios0/guide/wiki/Git-Flow) |
 | Documentation & Change Control — changelog and docs discipline | [Documentation-&-Change-Control](https://github.com/rios0rios0/guide/wiki/Documentation-&-Change-Control) |
@@ -71,10 +64,10 @@ guide disagree, the guide wins and this file should be corrected in the same pul
 These are the checks that catch real defects in this repository. Work through
 them before the generic ones.
 
-- **`make lint`, `make test`, and `make sast` are the build.** They run in `.github/workflows/validate.yaml` on every pull request, are fast, and need no 1Password login — a mock `op` backs the tests. A change to a template, a script, or the platform logic that has not been through them is not reviewable.
-- **Secrets never land in the repository, not even encrypted.** Every token lives in 1Password as fields: a config file's credentials are one item per registry, profile or account, listed as `<type>:<Item Name>` on the note of each device that needs them (`docker:`, `npm:`, `aws:`, `azure-sp:`) and iterated over by the file's template at apply time, and a value only a shell needs is a `cred:` field the credential loader exports. Values that would name an employer or a client (profile names, feed URLs, org names) are item fields, and item titles appear only on device notes, so a real title in the repository is a finding too. The repository holds no ciphertext, since a public history keeps every copy (see "No Ciphertext in the Repository" in `AGENTS.md`). A rendered secret, a token pasted into a template, or a file added with `chezmoi add --encrypt` (`encrypted_*`, `*.age`, age's header or armor anywhere) is a **Critical** finding — and the credential must be rotated, not just removed.
+- **`make lint`, `make test`, and `make sast` are the build.** `.github/workflows/validate.yaml` runs `make lint` and `make test` on every pull request, and gitleaks in its security stage; it does not run semgrep, the other half of `make sast`. All three are fast, and need no 1Password login — a mock `op` backs the tests. A change to a template, a script, or the platform logic that has not been through them is not reviewable.
+- **Secrets never land in the repository, not even encrypted.** Every token lives in 1Password as fields: a config file's credentials are one item per registry, profile or account, titled `<type>:<context>@<target>` and listed by that title on the note of each device that needs them (`docker:`, `npm:`, `aws:`, `azure-sp:`) and iterated over by the file's template at apply time, and a value only a shell needs is a `cred:` field the credential loader exports. Values that would name an employer or a client (profile names, feed URLs, org names) are item fields, and item titles appear only on device notes, so a real title in the repository is a finding too. The repository holds no ciphertext, since a public history keeps every copy (see "No Ciphertext in the Repository" in `AGENTS.md`). A rendered secret, a token pasted into a template, or a file added with `chezmoi add --encrypt` (`encrypted_*`, `*.age`, age's header or armor anywhere) is a **Critical** finding — and the credential must be rotated, not just removed.
 - **Apply must be idempotent.** `.chezmoiscripts/` entries are numbered for execution order and many are `run_once_`/`run_after_`. A script that appends to a file without a guard duplicates its line on every apply; a script renamed loses its `run_once` state and re-runs.
-- **`.chezmoiignore` is a Go template over `.chezmoi.os`** — a new file must be considered for all three platforms (Linux/WSL, Windows, Termux). A Windows-only file that is not ignored elsewhere breaks apply on the other two.
+- **`.chezmoiignore` is a Go template over `.chezmoi.os`, and `.chezmoi.kernel` for WSL** — a new file must be considered for all three platforms (Linux/WSL, Windows, Termux), and for WSL apart from bare-metal Linux where that matters. A Windows-only file that is not ignored elsewhere breaks apply on the other two.
 - **`.chezmoiremove` deletes paths from the home directory on every apply.** Adding an entry destroys whatever is at that path — it needs an explicit justification, and a broad or templated path is a Critical finding.
 - **Shared fragments live in `.chezmoitemplates/`** (the `lib-*` libraries, `allowed-signers.tmpl`, `username.tmpl`). Copying one inline instead of including it guarantees drift.
 - **`modify_` files merge, they do not overwrite.** `modify_dot_claude.json` rewrites a file the user also edits — it must preserve unknown keys.
@@ -105,8 +98,8 @@ configuration to make a finding disappear, is itself a finding.
 
 ## Conventions
 
-This repository has no Python modules: the only Python `make lint ONLY=python` checks is a `PYEOF`
-heredoc inside a `modify_*` file, linted with ruff.
+This repository has no Python: `make lint ONLY=python` runs ruff over any `PYEOF` heredoc in a
+`modify_*` file, and none has one at present.
 
 ### Dispatch tables over `switch`
 
