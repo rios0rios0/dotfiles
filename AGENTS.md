@@ -532,7 +532,7 @@ This repository is a **sync**, not a bootstrapper. Deleting an `install_*()` fun
 2. Add a `"<strategy>:<target>"` tombstone to the removal script of **every** platform that installed it, with a comment referencing the pull request that removed it. Not a commit hash from the feature branch: a rebase before merge rewrites it, which is how the `keychain` entries once came to cite a commit that never reached `main`.
 3. Add any orphaned config directory to `.chezmoiremove`.
 
-Strategies live in `.chezmoitemplates/lib-remove-dependencies.sh` (shared by Linux and Android; Windows has its own inline set): `apt`, `gh_extension`, `npm_global`, `path`, `pipx`, `winget`. Every handler is idempotent and silent when the target is already absent.
+Strategies live in `.chezmoitemplates/lib-remove-dependencies.sh`, shared by Linux and Android (`apt`, `gh_extension`, `npm_global`, `path`, `pipx`), and inline in the Windows removal script (`npm_global`, `path`, `winget`). Every handler is idempotent and silent when the target is already absent.
 
 `npm_global` removes the package from the active npm's tree and from the tree of every Node.js NVM installed, each with that Node's own `node` and npm. A package sits in whichever Node was NVM's default when this repository installed it, and an older Node stays installed for the projects that pin it, where `nvm use` puts its copy back on PATH: alien-a51 keeps Node v24 for the projects that pin it, and its tree still held the `pyright` and `typescript-language-server` copies left behind when Claude Code's language servers moved out of NVM's per-version trees on 2026-11-21 (see "Claude Code Language Servers"), while the active tree was v26's.
 

@@ -20,7 +20,6 @@ Run a single check directly, e.g. `make lint ONLY=shellcheck`, `make test ONLY=t
 ## Working Effectively
 
 ### Bootstrap and Apply Dotfiles Configuration
-**CRITICAL**: This repository does NOT have a traditional "build" process. It applies configuration files across systems.
 
 #### Linux/WSL Prerequisites and Installation
 - Install prerequisites:
@@ -32,7 +31,7 @@ Run a single check directly, e.g. `make lint ONLY=shellcheck`, `make test ONLY=t
   ```bash
   sh -c "$(curl -fsLS get.chezmoi.io/lb)" -- init --apply rios0rios0
   ```
-- **TIMING**: Initial installation takes 15-45 minutes depending on dependencies. NEVER CANCEL - Set timeout to 60+ minutes.
+- The first apply runs the dependency installers; see "Time Expectations" for how long they take.
 
 #### Windows Prerequisites and Installation
 - Install PowerShell 7:
@@ -81,7 +80,7 @@ After all `run_once_before_*` scripts, `run_once_after_*` scripts execute once, 
 On Android the tool wrappers **must** be `run_once_before` scripts (not chezmoi-managed files under `dot_local/bin/`): the install-dependencies script calls `op`/`gh` during setup, before chezmoi applies managed files. Order: `001-create-wrapper` (generic `termux-etc-seccomp` wrapper) → `001a` `op` → `001b` `gh` → `001c` `golangci-lint` → `001d` `acli` → `001e` `claude` → `002-install-dependencies`. `001e` also writes `~/.local/bin/claude-zsh`, the `CLAUDE_CODE_SHELL` launcher that restores the parked `LD_PRELOAD` before each of Claude Code's tool-call shells starts, so npm-installed CLIs (`sentry`, any `#!/usr/bin/env node` bin) can be exec'd directly from tool calls. See the `LD_PRELOAD` contract in `AGENTS.md`.
 
 #### Linux Dependencies (`.chezmoiscripts/run_once_before_linux-002-install-dependencies.sh.tmpl`)
-- **TIMING**: Takes 45-90 minutes to complete. NEVER CANCEL - Set timeout to 120+ minutes.
+- Takes 45-90 minutes.
 - Installs system packages: git, curl, zip/unzip, age, gpg, zsh, eza, sqlite3, gcc, make, etc.
 - Installs development tools via dedicated functions:
   - **Shared with Android** via `.chezmoitemplates/lib-install-deps.sh` (`command_exists`, Oh My Zsh, SDKMAN, NVM, the Fly.io CLI, the Sentry CLI, the Neon CLI, and the `run_remote_installer` download-then-run helper) — the `{{ template }}` include is the only reason this installer is a `.sh.tmpl`
@@ -109,7 +108,7 @@ On Android the tool wrappers **must** be `run_once_before` scripts (not chezmoi-
   - **Speedtest CLI** (Ookla, via packagecloud)
   - **SoX** (`sox` + `libsox-fmt-pulse`) — provides `rec`/`play` so Claude Code voice input (push-to-talk) can record through WSLg's PulseAudio server; the ALSA/`arecord` path can never work on WSL, which exposes no `/dev/snd`, and `sox` needs `libsox-fmt-pulse` to reach the WSLg socket. Do **not** alias `rec`/`play` in `dot_zshrc.tmpl` — both are SoX binaries; asciinema uses the non-conflicting `record`/`replay` pair to avoid shadowing them
 - Each tool installation can take 5-15 minutes individually
-- **Critical**: Script requires internet access for downloading tools
+- Needs internet access to download tools
 
 #### Linux Baremetal Dependencies (`.chezmoiscripts/run_once_before_linux-002-install-dependencies(baremetal).sh`)
 - Only runs on native Linux (skips automatically on WSL and Android)
@@ -120,7 +119,7 @@ On Android the tool wrappers **must** be `run_once_before` scripts (not chezmoi-
 - Creates `~/.local/bin/bat` symlink (workaround for Debian's `batcat` naming)
 
 #### Android Dependencies (`.chezmoiscripts/run_once_before_android-002-install-dependencies.sh.tmpl`)
-- **TIMING**: Takes 45-90 minutes. NEVER CANCEL.
+- Takes 45-90 minutes.
 - Runs `termux-setup-storage` and `termux-change-repo` first (both interactive) so storage is available and a reachable package mirror is selected before any `apt` call
 - Installs Termux packages: git, curl, age, eza, sqlite, vim, neovim, zsh, proot, proot-distro, etc.
 - Sets up `termux-etc-seccomp` wrapper for running pre-compiled Go binaries natively
@@ -131,7 +130,7 @@ On Android the tool wrappers **must** be `run_once_before` scripts (not chezmoi-
 - Configures Termux DNS (8.8.8.8, 8.8.4.4, 1.1.1.1)
 
 #### Windows Dependencies (`.chezmoiscripts/run_once_before_windows-001-install-dependencies.ps1.tmpl`)
-- **TIMING**: Takes 30-60 minutes to complete. NEVER CANCEL - Set timeout to 90+ minutes.
+- Takes 30-60 minutes.
 - Uses winget with exact package IDs: `winget list --id <id> --exact` decides what is already installed, `msstore:<id>` entries come from the Microsoft Store source (Spotify), and a failed install is reported as a WARN and listed at the end
 - Installs: 1Password + CLI, age, Git, Oh My Posh, PowerShell 7, WSL, Windows Terminal
 - Installs hardware tools: CPU-Z ROG, AIDA64 Extreme, Logitech G HUB, PassMark PerformanceTest
@@ -454,10 +453,9 @@ Every token lives in 1Password as fields; the repository holds only the files' l
 - **Configuration application**: 2-5 minutes
 - **Individual tool installations**: 5-15 minutes each
 
-**CRITICAL**: NEVER CANCEL long-running installations. Set appropriate timeouts:
-- Use 120+ minute timeouts for full installations
-- Use 60+ minute timeouts for dependency scripts
-- Use 30+ minute timeouts for individual tool installations
+A full installation needs network access and runs for up to two hours. In CI or a sandbox, validate a
+change with the `make` targets instead of running one; if you do run an installation, give it a
+120-minute timeout and do not cancel it mid-run.
 
 ## Repository-specific Commands
 
