@@ -22,6 +22,17 @@ Exceptions are acceptable depending on the circumstances (critical bug fixes tha
 
 ## [Unreleased]
 
+## [4.0.1] - 2026-12-30
+
+### Changed
+
+- changed the gitleaks CI scans with from `8.24.0` to `8.30.1`, the release the shared pipelines pin and the machines run, checked it against the checksums published with the release, and installed it for the tests too, which commit through the global pre-commit hook with it
+
+### Fixed
+
+- fixed every commit on Linux being refused while the GitGuardian workspace had no calls left for the month, which left `--no-verify`, and so no scan at all, as the only way to commit: the global pre-commit hook now has gitleaks scan the staged lines then, with its own rules and the shared pipelines', and refuses the commit when it finds a secret or cannot scan; any other ggshield failure, and a machine without gitleaks, still refuses it
+- fixed the `windows-module-path`, `chezmoiignore` and `aifiles-sync` tests failing at random on a busy machine with nothing wrong: each piped a program into `head` or `grep -q`, which stop reading once they have what they need, and when that killed the program, `pipefail` reported a failed check; the tests now read the whole output, and a new case, a script longer than a pipe holds, fails every time with the old `windows-module-path` check
+
 ## [4.0.0] - 2026-12-23
 
 ### Added
