@@ -1,3 +1,0 @@
-kind: 'Fixed'
-body: 'fixed the `windows-module-path`, `chezmoiignore` and `aifiles-sync` tests failing at random on a busy machine with nothing wrong: each piped a program into `head` or `grep -q`, which stop reading once they have what they need, and when that killed the program, `pipefail` reported a failed check; the tests now read the whole output, and a new case, a script longer than a pipe holds, fails every time with the old `windows-module-path` check'
-time: '2026-12-27T23:55:14.8698723Z'
