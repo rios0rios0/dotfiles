@@ -57,6 +57,8 @@ utilities=(
     "asciinema"         # it's for recording terminal sessions (https://asciinema.org/)
     "shellcheck"        # it's for static analysis of shell scripts (used by `make lint`)
     "postgresql-client" # provides the `psql` client only (no server, unlike the `postgresql` package)
+    "time"              # it's for measuring a command's duration and peak memory (`/usr/bin/time -v`), unlike the shell's own `time`
+    "python3-yaml"      # it's for the scripts that run with the system's Python, such as the hook that copies Claude Code's rules to OpenCode
 )
 sudo apt install --no-install-recommends --yes "${utilities[@]}"
 # =========================================================================================================

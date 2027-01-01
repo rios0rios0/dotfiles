@@ -1301,10 +1301,15 @@ deployed this file to `~/AGENTS.md` on every platform: 161 KB of repository inte
 session under `~`.
 
 The guide says what an agent should know before running a command there: the `cp`/`rm`/`mv` guards
-and the `-i` they keep at a terminal, `ls` being eza, zsh's global aliases, quoting through every
+and the `-i` they keep at a terminal, `ls` being eza, zsh's global aliases, the short names no
+function can take because they are aliases, `pgrep -f` matching its own shell, quoting through every
 layer, globs under `NO_NOMATCH`, how zsh differs from bash, the git rules, the agent tools and
 secrets; on Termux its paths, shebangs, C library and process budget; on Windows reaching WSL
 (`wsl.exe --exec zsh -c`) and PowerShell's aliases, quoting, errors and encodings.
+
+When an agent trips over this machine in a way the guide does not mention, add the lesson to the
+guide, not to a project's memory, where every other project learns it again: three memories held the
+`$var:x` one, and five the `pgrep -f` one, before the guide did.
 
 **Keep these:**
 
