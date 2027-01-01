@@ -1,0 +1,3 @@
+kind: 'Changed'
+body: 'changed the agent guide in every home folder (`~/AGENTS.md`) to warn about the mistakes agents kept repeating on this setup: a function named like an alias, `$var:x` and `$var[` read as zsh modifiers and subscripts, bash-only expansions, `echo` breaking JSON, `pgrep -f` matching its own shell, and the folders of `~/.claude/projects/`, whose names start with `-`'
+time: '2027-01-01T02:42:11.317045627Z'

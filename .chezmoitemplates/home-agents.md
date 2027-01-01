@@ -76,6 +76,13 @@ changes, so edit it there. Inside a project, the project's own instructions come
 - An interactive zsh expands global aliases anywhere on a line: a bare `G`, `H`, `T`, `L`, `M`,
   `P`, `NE`, `NUL`, `CA` or `LL` turns into a pipe or a redirect (`H` is `| head`), and `...` into
   `../..`. Quote such words.
+- Most one- and two-letter names are ordinary aliases (`g`, `k`, `t`), and zsh refuses to define a
+  function with the name of one (`defining function based on alias`). `function t { ... }` defines
+  it, but `t` still runs the alias. Give functions longer names.
+{{- if eq $os "linux" }}
+- `pgrep -f` and `pkill -f` also match the shell that runs them: wait on a PID, or write one letter
+  of the pattern as a class (`'serve[r].py'`).
+{{- end }}
 {{- else -}}
 - PowerShell 7 (`pwsh`), in Windows Terminal. Windows PowerShell 5.1 (`powershell.exe`) is there
   too: it runs no profile under its `Restricted` execution policy and has no `&&` or `||`.
@@ -107,9 +114,14 @@ changes, so edit it there. Inside a project, the project's own instructions come
   and URLs or arguments holding `?`, `*` or `[` (`'https://host/path?q=1'`, `'pkg[extra]'`).
 - zsh is not bash: an unquoted `$var` is not split into words (`${=var}` splits it), arrays start
   at 1, `path` is tied to `PATH` (a loop variable named `path` empties it), `status` is read-only,
-  and `=word` at the start of a word becomes the path of the command `word` (`=ls` is
-  `/usr/bin/ls`).
-- `printf '%s\n'` rather than `echo -e`, and `$'...'` for ANSI-C escapes.
+  `=word` at the start of a word becomes the path of the command `word` (`=ls` is `/usr/bin/ls`),
+  and `${var^^}` and `${!var}` are a `bad substitution`. Put anything with functions, arrays or
+  loops in a script file and run it with `bash`.
+- Brace a variable that a `:` or a `[` follows, inside double quotes too: `"$ref:home/x"` reads `:h`
+  as a modifier and drops part of both names, and `"$word[^ ]"` is a `bad math expression`. Write
+  `"${ref}:home/x"`.
+- `printf '%s\n' "$json"` rather than `echo`, which turns each `\n` inside it into a line break, and
+  `$'...'` for ANSI-C escapes.
 {{- else -}}
 - `$` and backtick escapes (`` `n ``) expand inside double quotes; single quotes are literal, and a
   `'` inside them is doubled (`'it''s'`). The escape character is the backtick, not the backslash.
@@ -149,7 +161,8 @@ changes, so edit it there. Inside a project, the project's own instructions come
 - Claude Code loads the standards in `~/.claude/rules/` by itself, scoped by their frontmatter, and
   keeps subagents in `~/.claude/agents/`, slash commands in `~/.claude/commands/` and skills in
   `~/.claude/skills/`: use them rather than improvising. `/memory` lists the instruction files a
-  session loaded, and `/context` what is in its context.
+  session loaded, and `/context` what is in its context. The folders in `~/.claude/projects/` start
+  with `-`, which programs read as options: write `./*` there, not `*`.
 {{- if eq $os "linux" }}
 - OpenCode is `ocode` (`~/.local/bin/ocode`, built from the `rios0rios0/opencode` fork), on the
   OmniRoute gateway at `{{ .omniroute.baseUrl }}`

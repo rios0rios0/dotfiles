@@ -116,7 +116,8 @@ done
 pass "every platform's guide renders, names its platform, stays under $MAX_BYTES bytes and is not the repository's AGENTS.md"
 
 # zsh's caveats on the three platforms that run it: the interactive cp/rm/mv guards, eza, global
-# aliases, globs and the differences from bash. The guide also carries what aisync's deleted
+# aliases, the names a function cannot take, globs, the differences from bash and what `echo` does to
+# JSON. The guide also carries what aisync's deleted
 # ~/.claude/CLAUDE.md held beyond it: the git rules, Claude Code's own directories and the
 # credential loader.
 for platform in wsl metal android; do
@@ -124,7 +125,9 @@ for platform in wsl metal android; do
         '`path` is tied to `PATH`' "<<'EOF'" '/proc/<pid>/cmdline' \
         "## Git and GitHub" 'rebased on top of `main`' '`~/.claude/rules/`' \
         "linux-engineering-shell-credentials.sh" '`OMNIROUTE_API_KEY`' \
-        'cancels the `-i` for `rm` and `mv`, not for'
+        'cancels the `-i` for `rm` and `mv`, not for' '`defining function based on alias`' \
+        '`${!var}` are a `bad substitution`' '`~/.claude/projects/` start' '`"${ref}:home/x"`' \
+        'rather than `echo`, which turns each `\n`'
     # GNU `cp -i -f` still asks before overwriting: `-f` cancels the guard's `-i` for rm and mv
     # alone, so the guide must never offer it as the way around the prompt for cp.
     lacks "$platform" '$LASTEXITCODE' "Remove-Item" 'or pass `-f`'
@@ -134,7 +137,8 @@ pass "the zsh platforms get the cp/rm/mv guards, eza, global aliases, globs, quo
 # OpenCode is ocode, on Linux alone; what aisync's deleted ~/.config/opencode/AGENTS.md held beyond
 # the guide -- the pointer to its standards, its directories, its models -- comes with it.
 for platform in wsl metal; do
-    has "$platform" '`ocode`' '`~/.config/opencode/rules/`' '`omniroute/auto/coding`' 'http://127.0.0.1:20128'
+    has "$platform" '`ocode`' '`~/.config/opencode/rules/`' '`omniroute/auto/coding`' 'http://127.0.0.1:20128' \
+        '`pgrep -f` and `pkill -f` also match'
 done
 pass "Linux's guides point ocode at its standards, directories and models"
 
