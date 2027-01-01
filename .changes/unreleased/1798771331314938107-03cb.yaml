@@ -1,0 +1,3 @@
+kind: 'Added'
+body: 'added GNU `time` to the Linux dependency installer, because coding agents measure a command''s duration and peak memory with `/usr/bin/time`, and where it was missing the command they wrapped never started'
+time: '2027-01-01T02:42:11.314877928Z'

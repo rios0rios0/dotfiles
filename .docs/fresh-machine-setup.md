@@ -259,7 +259,8 @@ apt, from the `requirements`, `hardware` and `utilities` arrays: `git`, `curl`, 
 `zstd`, `age`, `gpg`, `gpg-agent`, `zsh`, `eza`, `sqlite3`, `bsdmainutils`, `binutils`, `bison`, `gcc`,
 `clang`, `make`, `htop`, `screenfetch`, `jq`, `bat`, `ripgrep`, `silversearcher-ag`,
 `inotify-tools`, `dos2unix`, `expect`, `aria2`, `file`, `parallel`, `cloc`, `rename`, `whois`,
-`ffmpeg`, `sox`, `libsox-fmt-pulse`, `rsync`, `asciinema`, `shellcheck`, `postgresql-client`.
+`ffmpeg`, `sox`, `libsox-fmt-pulse`, `rsync`, `asciinema`, `shellcheck`, `postgresql-client`, `time`,
+`python3-yaml`.
 
 | Tool                                             | Function                             | Marker        | Notes                                                                                                                           |
 |--------------------------------------------------|--------------------------------------|---------------|---------------------------------------------------------------------------------------------------------------------------------|
